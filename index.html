@@ -108,6 +108,12 @@
     -webkit-transform: rotate(270deg) translateX(-100%);
     transform: rotate(270deg) translateX(-100%);
   }
+  /* 旋转后可视区域是横向的，强制三列横排（覆盖窄屏堆叠的媒体查询） */
+  #app.rot90 #board, #app.rot270 #board { display: table; }
+  #app.rot90 .col, #app.rot270 .col {
+    display: table-cell; border-right: 1px solid #ccc; border-bottom: none;
+  }
+  #app.rot90 .col.last, #app.rot270 .col.last { border-right: none; }
 
   /* 看板模式（Kindle）：隐藏操作控件，字体加大，全屏展示 */
   body.board #add-bar, body.board .card-btns,
