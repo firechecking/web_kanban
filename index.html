@@ -56,8 +56,13 @@
   #board-head { display: table; width: 100%; table-layout: fixed; border-bottom: 2px solid #000; }
   #board-head .hcol { display: table-cell; padding: 4px 8px; border-right: 1px solid #ccc; }
   #board-head .hcol.last { border-right: none; }
-  #board-head h2, .inline-h { font-size: 1.05em; padding: 4px 2px 6px; }
-  .inline-h { display: none; } /* 窄屏堆叠时才显示的内联列标题 */
+  #board-head h2 { font-size: 1.05em; padding: 4px 2px 6px; }
+
+  /* 状态标签栏：窄屏竖屏时替代三列横排，点标签切换列 */
+  #status-tabs { display: none; padding: 6px 12px; border-bottom: 1px solid #ccc; overflow: hidden; white-space: nowrap; }
+  .stab { padding: 4px 12px; margin-right: 6px; border: 1px solid #999; background: #fff; color: #000; font-size: 0.95em; }
+  .stab.on { background: #000; color: #fff; border-color: #000; }
+  .stab.drop-hint { background: #eee; }
 
   /* 三列看板：absolute 三分宽度，每列独立滚动（老 WebView 对 table-cell 滚动支持差） */
   #board { position: relative; height: 100%; }
@@ -122,16 +127,14 @@
   .m-save { background: #000; color: #fff; }
   #m-del { float: left; margin-left: 0; color: #c00; border-color: #c00; }
 
-  /* 手机窄屏：列改为上下堆叠，整体一起滚动，列标题内联显示 */
+  /* 手机窄屏（竖屏）：三列改为标签栏切换，单栏显示、整栏滚动 */
   @media (max-width: 600px) {
     #board-head { display: none; }
+    #status-tabs { display: block; }
     #board-scroll { overflow-y: auto; }
     #board { height: auto; }
-    #board .col {
-      position: static; width: auto; overflow: visible;
-      border-right: none; border-bottom: 1px solid #ccc;
-    }
-    .inline-h { display: block; border-bottom: 2px solid #000; margin-bottom: 8px; }
+    #board .col { display: none; position: static; width: auto; overflow: visible; border-right: none; }
+    #board .col.show { display: block; }
   }
 
   /* 页面旋转（Kindle 系统不能横屏时，用 CSS 把内容转 90°/270°） */
@@ -150,20 +153,20 @@
     -webkit-transform: rotate(270deg) translateX(-100%);
     transform: rotate(270deg) translateX(-100%);
   }
-  /* 旋转后可视区域是横向的，强制三列横排（覆盖窄屏堆叠的媒体查询） */
+  /* 旋转后可视区域是横向的，强制三列横排（覆盖窄屏标签模式的媒体查询） */
   #app.rot90 #board-head, #app.rot270 #board-head { display: table; }
+  #app.rot90 #status-tabs, #app.rot270 #status-tabs { display: none; }
   #app.rot90 #board-scroll, #app.rot270 #board-scroll { overflow: hidden; }
   #app.rot90 #board, #app.rot270 #board { height: 100%; }
   #app.rot90 #board .col, #app.rot270 #board .col {
-    position: absolute; top: 0; bottom: 0; width: 33.33%;
-    overflow-y: auto; border-right: 1px solid #ccc; border-bottom: none;
+    display: block; position: absolute; top: 0; bottom: 0; width: 33.33%;
+    overflow-y: auto; border-right: 1px solid #ccc;
   }
   #app.rot90 #board .col.c3, #app.rot270 #board .col.c3 { border-right: none; }
-  #app.rot90 .inline-h, #app.rot270 .inline-h { display: none; }
 
   /* 看板模式（Kindle）：隐藏顶栏/标签/添加区，只留看板和底部状态栏 */
   body.board #toolbar, body.board #board-tabs, body.board #add-bar { display: none; }
-  body.board #board-head h2, body.board .inline-h { font-size: 1.15em; }
+  body.board #board-head h2, body.board .stab { font-size: 1.15em; }
   body.board .card { padding: 6px 8px; margin-bottom: 6px; }
   body.board #btn-exit-board { display: inline-block; }
 </style>
@@ -203,19 +206,17 @@
         <div class="hcol"><h2>进行中 <span id="cnt-doing"></span></h2></div>
         <div class="hcol last"><h2>已完成 <span id="cnt-done"></span></h2></div>
       </div>
+      <div id="status-tabs"></div>
   </div>
   <div id="board-scroll">
       <div id="board">
-        <div class="col c1">
-          <h2 class="inline-h">待办 <span id="cnt2-todo"></span></h2>
+        <div class="col c1 show">
           <div id="cards-todo"></div>
         </div>
         <div class="col c2">
-          <h2 class="inline-h">进行中 <span id="cnt2-doing"></span></h2>
           <div id="cards-doing"></div>
         </div>
         <div class="col c3">
-          <h2 class="inline-h">已完成 <span id="cnt2-done"></span></h2>
           <div id="cards-done"></div>
         </div>
       </div>
@@ -277,6 +278,7 @@ var pollTimer = null;
 var boardMode = false;
 var ROTATIONS = ['', 'rot90', 'rot270']; /* 正常 → 顺时针90° → 逆时针90° */
 var rotIdx = 0;
+var narrowStatus = 'todo'; /* 窄屏标签栏当前选中的状态列 */
 var settings = { pollSec: 4, uiFont: 16, taskFont: 16 };
 
 /* ---------- 本地存储（个别浏览器可能禁用 localStorage，全部 try/catch 兜底） ---------- */
@@ -629,12 +631,12 @@ function render() {
     t = tasks[i];
     if (counts[t.status] !== undefined) counts[t.status]++;
   }
+  renderStatusTabs(counts);
   for (s = 0; s < STATUSES.length; s++) {
     var st = STATUSES[s];
     var box = document.getElementById('cards-' + st);
     box.innerHTML = '';
     document.getElementById('cnt-' + st).textContent = '(' + counts[st] + ')';
-    document.getElementById('cnt2-' + st).textContent = '(' + counts[st] + ')';
     var n = 0;
     for (i = 0; i < tasks.length; i++) {
       if (tasks[i].status !== st) continue;
@@ -647,6 +649,29 @@ function render() {
       empty.textContent = '（空）';
       box.appendChild(empty);
     }
+  }
+}
+var STATUS_NAMES = { todo: '待办', doing: '进行中', done: '已完成' };
+function renderStatusTabs(counts) {
+  var box = document.getElementById('status-tabs');
+  box.innerHTML = '';
+  var i;
+  for (i = 0; i < STATUSES.length; i++) {
+    (function (st) {
+      var b = document.createElement('button');
+      b.className = 'stab' + (st === narrowStatus ? ' on' : '');
+      b.id = 'stab-' + st;
+      b.textContent = STATUS_NAMES[st] + ' (' + counts[st] + ')';
+      b.onclick = function () { narrowStatus = st; render(); };
+      box.appendChild(b);
+    })(STATUSES[i]);
+  }
+  /* 窄屏时只显示当前标签对应的列（宽屏下列由 CSS 强制全部显示，此类不影响） */
+  for (i = 0; i < STATUSES.length; i++) {
+    var colEl = document.getElementById(COL_IDS[STATUSES[i]]).parentNode;
+    var cn = colEl.className.replace(' show', '');
+    if (STATUSES[i] === narrowStatus) cn += ' show';
+    colEl.className = cn;
   }
 }
 
@@ -701,14 +726,25 @@ function onDragMove(e) {
 }
 function updateDropTarget(p) {
   var target = null, i;
+  /* 按列矩形命中（X 和 Y 都要在范围内；隐藏列矩形为 0 不会命中） */
   for (i = 0; i < STATUSES.length; i++) {
-    var colEl = document.getElementById(COL_IDS[STATUSES[i]]).parentNode;
+    var st = STATUSES[i];
+    var colEl = document.getElementById(COL_IDS[st]).parentNode;
     var r = colEl.getBoundingClientRect();
-    if (p.x >= r.left && p.x <= r.right) {
-      target = STATUSES[i];
-      colEl.className = colEl.className.replace(' drop-hint', '') + ' drop-hint';
-    } else {
-      colEl.className = colEl.className.replace(' drop-hint', '');
+    var hit = r.width > 0 && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
+    colEl.className = colEl.className.replace(' drop-hint', '') + (hit ? ' drop-hint' : '');
+    if (hit && !target) target = st;
+  }
+  /* 窄屏：指针落在状态标签上也可作为目标（拖到标签 = 移到该列末尾） */
+  var tabsBox = document.getElementById('status-tabs');
+  if (tabsBox.offsetHeight > 0) {
+    for (i = 0; i < STATUSES.length; i++) {
+      var tab = document.getElementById('stab-' + STATUSES[i]);
+      if (!tab) continue;
+      var tr = tab.getBoundingClientRect();
+      var tHit = p.x >= tr.left && p.x <= tr.right && p.y >= tr.top && p.y <= tr.bottom;
+      tab.className = tab.className.replace(' drop-hint', '') + (tHit ? ' drop-hint' : '');
+      if (tHit) target = STATUSES[i];
     }
   }
   dragState.targetStatus = target;
@@ -717,14 +753,14 @@ function updateDropTarget(p) {
     dragState.insertBeforeEl = null;
     return;
   }
-  /* 找插入点：第一个中线在指针下方的卡片 */
+  /* 找插入点：第一个中线在指针下方的卡片（目标列隐藏时无占位线，落到列末尾） */
   var box = document.getElementById(COL_IDS[target]);
   var cards = box.getElementsByClassName('card');
   var beforeEl = null;
   for (i = 0; i < cards.length; i++) {
     if (cards[i] === dragState.card) continue;
     var cr = cards[i].getBoundingClientRect();
-    if (p.y < cr.top + cr.height / 2) { beforeEl = cards[i]; break; }
+    if (cr.height > 0 && p.y < cr.top + cr.height / 2) { beforeEl = cards[i]; break; }
   }
   if (!dragState.placeholder) {
     var ph = document.createElement('div');
@@ -752,6 +788,8 @@ function cleanupDrag(ds) {
   for (var i = 0; i < STATUSES.length; i++) {
     var colEl = document.getElementById(COL_IDS[STATUSES[i]]).parentNode;
     colEl.className = colEl.className.replace(' drop-hint', '');
+    var tab = document.getElementById('stab-' + STATUSES[i]);
+    if (tab) tab.className = tab.className.replace(' drop-hint', '');
   }
   dragState = null;
 }
