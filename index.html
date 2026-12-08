@@ -126,7 +126,7 @@
 /* ================= 配置（部署前填写，见 README.md） ================= */
 var CONFIG = {
   SUPABASE_URL: 'https://safqrtcdnosoysttapke.supabase.co',
-  SUPABASE_ANON_KEY: 'YOUR_PUBLISHABLE_KEY', /* 填 Publishable key（sb_publishable_...），可安全公开 */
+  SUPABASE_ANON_KEY: 'sb_publishable_uU8uzqK5O7G0HhUCJpYhsg_gndCN85S', /* 填 Publishable key（sb_publishable_...），可安全公开 */
   POLL_MS: 4000 /* 轮询间隔（毫秒），Kindle 性能差可调大到 8000 */
 };
 /* ================================================================== */
@@ -177,7 +177,7 @@ function authRequest(grant, payload, cb) {
         saveSession();
         cb(null);
       } else {
-        var msg = (data && (data.error_description || data.msg || data.error)) || ('请求失败(' + status + ')');
+        var msg = (data && (data.error_description || data.msg || data.message || data.error)) || ('请求失败(' + status + ')');
         cb(msg);
       }
     });
