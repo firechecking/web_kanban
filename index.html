@@ -89,7 +89,7 @@
   /* 弹窗（任务详情 / 设置 共用样式） */
   .mask {
     position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-    background: rgba(0, 0, 0, 0.4); z-index: 10;
+    background: rgba(0, 0, 0, 0.4); z-index: 999;
   }
   .dialog {
     background: #fff; max-width: 480px; margin: 10% auto;
@@ -179,33 +179,6 @@
         <div class="col"><h2>进行中 <span id="cnt-doing"></span></h2></div>
         <div class="col last"><h2>已完成 <span id="cnt-done"></span></h2></div>
       </div>
-
-      <!-- 弹窗放在 cell 内部：旋转时随 #app 一起转 -->
-      <div id="modal-mask" class="mask" style="display:none">
-        <div class="dialog">
-          <div class="m-label">标题</div>
-          <input type="text" id="m-title" class="m-input">
-          <div class="m-label">详细内容</div>
-          <textarea id="m-content" class="m-input" rows="8"></textarea>
-          <div class="m-btns">
-            <button id="m-save" class="m-save">保存</button>
-            <button id="m-close">关闭</button>
-          </div>
-        </div>
-      </div>
-      <div id="settings-mask" class="mask" style="display:none">
-        <div class="dialog">
-          <h3>设置</h3>
-          <div class="m-label">轮询间隔（秒，0 = 关闭自动刷新，Kindle 省电可设 0 后用「刷新」按钮手动更新）</div>
-          <input type="text" id="s-poll" class="m-input">
-          <div class="m-label">字体大小（px，10~30，看板模式下自动放大 1.25 倍）</div>
-          <input type="text" id="s-font" class="m-input">
-          <div class="m-btns">
-            <button id="s-save" class="m-save">保存</button>
-            <button id="s-close">关闭</button>
-          </div>
-        </div>
-      </div>
   </div>
   <div id="board-scroll">
       <div id="board">
@@ -228,6 +201,33 @@
       &nbsp;|&nbsp; 当前时间 <span id="clock">--:--:--</span>
       <button id="btn-refresh">刷新</button>
       <button id="btn-exit-board">退出看板</button>
+  </div>
+
+  <!-- 弹窗放在 #app 末尾：DOM 顺序最后 + 高 z-index，防止被任务卡片遮挡（老 WebView 层叠有 bug） -->
+  <div id="modal-mask" class="mask" style="display:none">
+    <div class="dialog">
+      <div class="m-label">标题</div>
+      <input type="text" id="m-title" class="m-input">
+      <div class="m-label">详细内容</div>
+      <textarea id="m-content" class="m-input" rows="8"></textarea>
+      <div class="m-btns">
+        <button id="m-save" class="m-save">保存</button>
+        <button id="m-close">关闭</button>
+      </div>
+    </div>
+  </div>
+  <div id="settings-mask" class="mask" style="display:none">
+    <div class="dialog">
+      <h3>设置</h3>
+      <div class="m-label">轮询间隔（秒，0 = 关闭自动刷新，Kindle 省电可设 0 后用「刷新」按钮手动更新）</div>
+      <input type="text" id="s-poll" class="m-input">
+      <div class="m-label">字体大小（px，10~30，看板模式下自动放大 1.25 倍）</div>
+      <input type="text" id="s-font" class="m-input">
+      <div class="m-btns">
+        <button id="s-save" class="m-save">保存</button>
+        <button id="s-close">关闭</button>
+      </div>
+    </div>
   </div>
 </div>
 
