@@ -73,6 +73,23 @@
     .col { display: block; border-right: none; border-bottom: 1px solid #ccc; }
   }
 
+  /* 页面旋转（Kindle 系统不能横屏时，用 CSS 把内容转 90°/270°） */
+  #app.rot90, #app.rot270 {
+    position: fixed; top: 0; left: 0;
+    width: 100vh; height: 100vw;
+    overflow: auto; background: #fff;
+    -webkit-transform-origin: left top;
+    transform-origin: left top;
+  }
+  #app.rot90 {
+    -webkit-transform: rotate(90deg) translateY(-100%);
+    transform: rotate(90deg) translateY(-100%);
+  }
+  #app.rot270 {
+    -webkit-transform: rotate(270deg) translateX(-100%);
+    transform: rotate(270deg) translateX(-100%);
+  }
+
   /* 看板模式（Kindle）：隐藏操作控件，字体加大，全屏展示 */
   body.board #add-bar, body.board .card-btns,
   body.board .tb-btn.edit-only, body.board .tab.edit-only { display: none; }
@@ -101,6 +118,7 @@
     <span class="title">任务看板</span>
     <span class="tb-btns">
       <button class="tb-btn edit-only" id="btn-full">全屏</button>
+      <button class="tb-btn" id="btn-rot">旋转</button>
       <button class="tb-btn" id="btn-mode">看板模式</button>
       <button class="tb-btn edit-only" id="btn-logout">退出</button>
     </span>
@@ -149,6 +167,8 @@ var lastJson = '';         /* 任务数据快照，用于变化检测 */
 var lastBoardsJson = '';
 var pollTimer = null;
 var boardMode = false;
+var ROTATIONS = ['', 'rot90', 'rot270']; /* 正常 → 顺时针90° → 逆时针90° */
+var rotIdx = 0;
 
 /* ---------- 本地存储（个别浏览器可能禁用 localStorage，全部 try/catch 兜底） ---------- */
 function saveSession() {
@@ -447,6 +467,18 @@ function applyMode() {
   render();
 }
 
+/* ---------- 页面旋转（CSS 旋转，兼容安卓 4.4） ---------- */
+function applyRotation() {
+  document.getElementById('app').className = ROTATIONS[rotIdx];
+  try { localStorage.setItem('kb_rot', String(rotIdx)); } catch (e) {}
+}
+function loadRotation() {
+  try {
+    var v = parseInt(localStorage.getItem('kb_rot'), 10);
+    rotIdx = (v >= 0 && v < ROTATIONS.length) ? v : 0;
+  } catch (e) { rotIdx = 0; }
+}
+
 /* ---------- 视图切换 ---------- */
 function showLogin(msg) {
   stopPoll();
@@ -461,6 +493,8 @@ function startApp() {
   var q = /[?&]board=(\d+)/.exec(location.search); /* Kindle 书签可用 ?board=N 直达某看板 */
   currentBoard = q ? parseInt(q[1], 10) : loadBoardId();
   applyMode();
+  loadRotation();
+  applyRotation();
   requestWakeLock();
   loadBoards(true, function () { loadTasks(); });
   startPoll();
@@ -507,6 +541,10 @@ window.onload = function () {
   document.getElementById('btn-mode').onclick = function () {
     boardMode = !boardMode;
     applyMode();
+  };
+  document.getElementById('btn-rot').onclick = function () {
+    rotIdx = (rotIdx + 1) % ROTATIONS.length;
+    applyRotation();
   };
   document.getElementById('btn-logout').onclick = function () {
     session = null;
