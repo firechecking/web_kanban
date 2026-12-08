@@ -26,13 +26,11 @@
   #login-view button { width: 100%; padding: 10px; border: 1px solid #000; background: #000; color: #fff; }
   #login-err { color: #c00; margin-top: 10px; min-height: 1.2em; text-align: center; }
 
-  /* 整体布局：display:table 三行 —— 顶部固定 / 中间滚动 / 底部状态栏固定
-     （不用 position:fixed，避免旋转时 transform 导致 fixed 失效） */
-  #app { display: table; width: 100%; height: 100%; table-layout: fixed; }
-  #app > .row { display: table-row; }
-  #app > .row.stretch { height: 100%; } /* 占满剩余高度 */
-  #app > .row > .cell { display: table-cell; vertical-align: top; }
-  #board-scroll { height: 100%; overflow-y: auto; }
+  /* 整体布局：顶部固定 / 中间任务区滚动 / 底部状态栏固定。
+     用 absolute + JS 计算像素高度（见 layout()），兼容安卓 4.4 老 WebView：
+     position:fixed 会被 transform 破坏，display:table 百分比高度老内核解析有 bug */
+  #app { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  #board-scroll { position: absolute; left: 0; right: 0; overflow-y: auto; }
 
   /* 顶栏 */
   #toolbar {
@@ -78,6 +76,7 @@
 
   /* 底部状态栏（固定不滚动） */
   #footer {
+    position: absolute; left: 0; right: 0; bottom: 0;
     padding: 6px 12px; border-top: 1px solid #ccc; background: #fff;
     font-size: 0.85em; color: #333;
   }
@@ -158,8 +157,7 @@
 </div>
 
 <div id="app" style="display:none">
-  <div class="row">
-    <div class="cell">
+  <div id="header">
       <div id="toolbar">
         <span class="title">任务看板</span>
         <span class="tb-btns">
@@ -208,10 +206,8 @@
           </div>
         </div>
       </div>
-    </div>
   </div>
-  <div class="row stretch">
-    <div class="cell" id="board-scroll">
+  <div id="board-scroll">
       <div id="board">
         <div class="col">
           <h2 class="inline-h">待办 <span id="cnt2-todo"></span></h2>
@@ -226,15 +222,12 @@
           <div id="cards-done"></div>
         </div>
       </div>
-    </div>
   </div>
-  <div class="row">
-    <div class="cell" id="footer">
+  <div id="footer">
       <span id="sync-status">尚未同步</span>
       &nbsp;|&nbsp; 当前时间 <span id="clock">--:--:--</span>
       <button id="btn-refresh">刷新</button>
       <button id="btn-exit-board">退出看板</button>
-    </div>
   </div>
 </div>
 
@@ -294,6 +287,17 @@ function applySettings() {
   /* 看板模式字体放大 1.25 倍 */
   var fs = boardMode ? Math.round(settings.fontSize * 1.25) : settings.fontSize;
   document.body.style.fontSize = fs + 'px';
+}
+
+/* ---------- 布局：JS 显式计算任务滚动区的上下边界（老 WebView 对复杂 CSS 布局支持差） ---------- */
+function layout() {
+  var app = document.getElementById('app');
+  if (app.style.display === 'none') return;
+  var header = document.getElementById('header');
+  var footer = document.getElementById('footer');
+  var bs = document.getElementById('board-scroll');
+  bs.style.top = (header.offsetHeight || 0) + 'px';
+  bs.style.bottom = (footer.offsetHeight || 0) + 'px';
 }
 
 /* ---------- 基础网络层：只用 XHR，兼容老浏览器 ---------- */
@@ -487,6 +491,7 @@ function saveSettingsUI() {
   if (!isNaN(f) && f >= 10 && f <= 30) settings.fontSize = f;
   saveSettings();
   applySettings();
+  layout(); /* 字体大小变化会影响头部/底栏高度 */
   closeSettings();
   startPoll(); /* 用新的轮询间隔重启 */
 }
@@ -515,6 +520,7 @@ function renderTabs() {
   del.textContent = '删除看板';
   del.onclick = delBoard;
   box.appendChild(del);
+  layout(); /* 标签数量变化会影响头部高度 */
 }
 function makeBtn(text, disabled, handler) {
   var b = document.createElement('button');
@@ -623,12 +629,14 @@ function applyMode() {
   applySettings();
   renderTabs();
   render();
+  layout(); /* 看板模式会隐藏顶栏/标签栏，头部高度变了要重算 */
 }
 
 /* ---------- 页面旋转（CSS 旋转，兼容安卓 4.4） ---------- */
 function applyRotation() {
   document.getElementById('app').className = ROTATIONS[rotIdx];
   lsSet('kb_rot', String(rotIdx));
+  layout(); /* 旋转后容器尺寸变了，重算滚动区 */
 }
 function loadRotation() {
   var v = parseInt(lsGet('kb_rot'), 10);
@@ -644,7 +652,7 @@ function showLogin(msg) {
 }
 function startApp() {
   document.getElementById('login-view').style.display = 'none';
-  document.getElementById('app').style.display = 'table';
+  document.getElementById('app').style.display = 'block';
   boardMode = /[?&]mode=board/.test(location.search);
   var q = /[?&]board=(\d+)/.exec(location.search); /* Kindle 书签可用 ?board=N 直达某看板 */
   currentBoard = q ? parseInt(q[1], 10) : loadBoardId();
@@ -679,6 +687,7 @@ function stopPoll() {
 /* ---------- 事件绑定与入口 ---------- */
 window.onload = function () {
   loadSettings();
+  window.onresize = function () { layout(); };
 
   document.getElementById('login-form').onsubmit = function () {
     var email = document.getElementById('login-email').value;
