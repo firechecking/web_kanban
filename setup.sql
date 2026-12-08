@@ -15,6 +15,7 @@ create table if not exists tasks (
   title      text not null,
   content    text,
   status     text not null default 'todo' check (status in ('todo', 'doing', 'done')),
+  sort_order double precision not null default 1,
   created_at timestamptz not null default now()
 );
 

@@ -70,16 +70,26 @@
   #board .col.c2 { left: 33.33%; }
   #board .col.c3 { left: 66.66%; border-right: none; }
 
-  .card { border: 1px solid #999; padding: 8px; margin-bottom: 8px; background: #fff; }
-  .card-title { word-wrap: break-word; }
-  /* 详细内容只显示一行，超出省略；点卡片看完整弹窗 */
-  .card-content {
-    font-size: 0.85em; color: #333; margin-top: 4px;
+  /* 卡片：紧凑单行，标题+内容一行显示，超出省略；点卡片看完整弹窗 */
+  .card {
+    position: relative; border: 1px solid #999; padding: 4px 26px 4px 6px;
+    margin-bottom: 4px; background: #fff;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    cursor: pointer;
   }
-  .card-btns { margin-top: 6px; text-align: right; }
-  .card-btns button { padding: 2px 8px; margin-left: 4px; border: 1px solid #666; background: #fff; }
-  .card-btns button.dis { color: #bbb; border-color: #ddd; }
+  .card-title { }
+  .card-content { font-size: 0.85em; color: #666; margin-left: 8px; }
+  .card-x {
+    position: absolute; right: 2px; top: 2px; padding: 0 5px;
+    border: 1px solid #666; background: #fff; font-size: 0.8em; line-height: 1.5;
+  }
+  /* 拖拽 */
+  .drag-ghost {
+    position: fixed; z-index: 1000; opacity: 0.85;
+    pointer-events: none; margin: 0;
+  }
+  .drop-line { height: 3px; background: #000; margin: 2px 0; }
+  #board .col.drop-hint { background: #eee; }
   .empty { color: #999; font-size: 0.9em; padding: 4px 2px; }
 
   /* 底部状态栏（固定不滚动） */
@@ -153,10 +163,9 @@
   #app.rot90 .inline-h, #app.rot270 .inline-h { display: none; }
 
   /* 看板模式（Kindle）：隐藏顶栏/标签/添加区，只留看板和底部状态栏 */
-  body.board #toolbar, body.board #board-tabs, body.board #add-bar,
-  body.board .card-btns { display: none; }
+  body.board #toolbar, body.board #board-tabs, body.board #add-bar { display: none; }
   body.board #board-head h2, body.board .inline-h { font-size: 1.15em; }
-  body.board .card { padding: 10px; margin-bottom: 10px; }
+  body.board .card { padding: 6px 8px; margin-bottom: 6px; }
   body.board #btn-exit-board { display: inline-block; }
 </style>
 </head>
@@ -438,8 +447,9 @@ function delBoard() {
 /* ---------- 任务操作：按行读写，天然避免多设备整板覆盖 ---------- */
 function loadTasks() {
   if (!currentBoard) { render(); return; }
-  api('GET', 'tasks?select=id,title,content,status&board_id=eq.' + currentBoard + '&order=id.asc', null, function (status, data) {
+  api('GET', 'tasks?select=id,title,content,status,sort_order&board_id=eq.' + currentBoard + '&order=sort_order.asc,id.asc', null, function (status, data) {
     if (status === 200 && data) {
+      if (dragState && dragState.moved) { setSync(true); return; } /* 拖动中不重绘，避免元素被销毁 */
       var j = JSON.stringify(data);
       if (j !== lastJson) { /* 数据没变就不重绘，减轻老设备负担 */
         lastJson = j;
@@ -454,20 +464,17 @@ function loadTasks() {
 }
 function addTask(title, content) {
   if (!currentBoard) return;
+  var max = 0, i; /* 新任务排到待办列末尾 */
+  for (i = 0; i < tasks.length; i++) {
+    if (tasks[i].status === 'todo' && tasks[i].sort_order > max) max = tasks[i].sort_order;
+  }
   api('POST', 'tasks', {
     title: title,
     content: content || null,
     status: 'todo',
-    board_id: currentBoard
+    board_id: currentBoard,
+    sort_order: max + 1
   }, function () { loadTasks(); });
-}
-function moveTask(id, dir) {
-  var i, t = null;
-  for (i = 0; i < tasks.length; i++) if (tasks[i].id === id) { t = tasks[i]; break; }
-  if (!t) return;
-  var idx = STATUSES.indexOf(t.status) + dir;
-  if (idx < 0 || idx >= STATUSES.length) return;
-  api('PATCH', 'tasks?id=eq.' + id, { status: STATUSES[idx] }, function () { loadTasks(); });
 }
 function delTask(id, title) {
   if (!confirm('删除任务「' + title + '」？')) return;
@@ -576,26 +583,24 @@ function makeBtn(text, disabled, handler) {
 function makeCard(t) {
   var card = document.createElement('div');
   card.className = 'card';
+  card._taskId = t.id;
   card.onclick = function () { openTask(t); }; /* 点击卡片查看/编辑详情 */
-  var title = document.createElement('div');
+  if (!boardMode) {
+    var x = makeBtn('X', false, function () { delTask(t.id, t.title); });
+    x.className = 'card-x';
+    card.appendChild(x);
+  }
+  var title = document.createElement('span');
   title.className = 'card-title';
   title.textContent = t.title; /* textContent 防 XSS */
   card.appendChild(title);
   if (t.content) {
-    var content = document.createElement('div');
+    var content = document.createElement('span');
     content.className = 'card-content';
     content.textContent = t.content;
     card.appendChild(content);
   }
-  if (!boardMode) {
-    var idx = STATUSES.indexOf(t.status);
-    var btns = document.createElement('div');
-    btns.className = 'card-btns';
-    btns.appendChild(makeBtn('<', idx === 0, function () { moveTask(t.id, -1); }));
-    btns.appendChild(makeBtn('>', idx === STATUSES.length - 1, function () { moveTask(t.id, 1); }));
-    btns.appendChild(makeBtn('X', false, function () { delTask(t.id, t.title); }));
-    card.appendChild(btns);
-  }
+  if (!boardMode) attachDrag(card, t); /* 编辑模式支持拖拽移动/排序 */
   return card;
 }
 function render() {
@@ -624,6 +629,150 @@ function render() {
       box.appendChild(empty);
     }
   }
+}
+
+/* ---------- 拖拽移动/排序（编辑模式；鼠标+触摸自绘实现，兼容老浏览器） ---------- */
+var dragState = null;
+var COL_IDS = { todo: 'cards-todo', doing: 'cards-doing', done: 'cards-done' };
+
+function getEvtPoint(e) {
+  if (e.touches && e.touches.length) return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  if (e.changedTouches && e.changedTouches.length) return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
+  return { x: e.clientX, y: e.clientY };
+}
+function attachDrag(card, t) {
+  var start = function (e) {
+    var p = getEvtPoint(e);
+    dragState = {
+      id: t.id, card: card, startX: p.x, startY: p.y, moved: false,
+      ghost: null, offX: 0, offY: 0,
+      targetStatus: null, insertBeforeEl: null, placeholder: null
+    };
+    document.addEventListener('mousemove', onDragMove, false);
+    document.addEventListener('mouseup', onDragEnd, false);
+    document.addEventListener('touchmove', onDragMove, false);
+    document.addEventListener('touchend', onDragEnd, false);
+    document.addEventListener('touchcancel', onDragCancel, false);
+    if (e.type === 'mousedown' && e.preventDefault) e.preventDefault(); /* 防止鼠标拖动时选中文字 */
+  };
+  card.addEventListener('mousedown', start, false);
+  card.addEventListener('touchstart', start, false);
+}
+function onDragMove(e) {
+  if (!dragState) return;
+  var p = getEvtPoint(e);
+  if (!dragState.moved) {
+    var dx = p.x - dragState.startX, dy = p.y - dragState.startY;
+    if (dx * dx + dy * dy < 36) return; /* 6px 阈值内视为点击 */
+    dragState.moved = true;
+    var rect = dragState.card.getBoundingClientRect();
+    var ghost = dragState.card.cloneNode(true);
+    ghost.className = 'card drag-ghost';
+    ghost.style.width = rect.width + 'px';
+    document.body.appendChild(ghost);
+    dragState.ghost = ghost;
+    dragState.offX = p.x - rect.left;
+    dragState.offY = p.y - rect.top;
+    dragState.card.style.opacity = '0.3';
+  }
+  if (e.preventDefault) e.preventDefault(); /* 拖动时阻止页面滚动 */
+  dragState.ghost.style.left = (p.x - dragState.offX) + 'px';
+  dragState.ghost.style.top = (p.y - dragState.offY) + 'px';
+  updateDropTarget(p);
+}
+function updateDropTarget(p) {
+  var target = null, i;
+  for (i = 0; i < STATUSES.length; i++) {
+    var colEl = document.getElementById(COL_IDS[STATUSES[i]]).parentNode;
+    var r = colEl.getBoundingClientRect();
+    if (p.x >= r.left && p.x <= r.right) {
+      target = STATUSES[i];
+      colEl.className = colEl.className.replace(' drop-hint', '') + ' drop-hint';
+    } else {
+      colEl.className = colEl.className.replace(' drop-hint', '');
+    }
+  }
+  dragState.targetStatus = target;
+  if (!target) {
+    removePlaceholder();
+    dragState.insertBeforeEl = null;
+    return;
+  }
+  /* 找插入点：第一个中线在指针下方的卡片 */
+  var box = document.getElementById(COL_IDS[target]);
+  var cards = box.getElementsByClassName('card');
+  var beforeEl = null;
+  for (i = 0; i < cards.length; i++) {
+    if (cards[i] === dragState.card) continue;
+    var cr = cards[i].getBoundingClientRect();
+    if (p.y < cr.top + cr.height / 2) { beforeEl = cards[i]; break; }
+  }
+  if (!dragState.placeholder) {
+    var ph = document.createElement('div');
+    ph.className = 'drop-line';
+    dragState.placeholder = ph;
+  }
+  if (beforeEl) box.insertBefore(dragState.placeholder, beforeEl);
+  else box.appendChild(dragState.placeholder);
+  dragState.insertBeforeEl = beforeEl;
+}
+function removePlaceholder() {
+  if (dragState && dragState.placeholder && dragState.placeholder.parentNode) {
+    dragState.placeholder.parentNode.removeChild(dragState.placeholder);
+  }
+}
+function cleanupDrag(ds) {
+  document.removeEventListener('mousemove', onDragMove, false);
+  document.removeEventListener('mouseup', onDragEnd, false);
+  document.removeEventListener('touchmove', onDragMove, false);
+  document.removeEventListener('touchend', onDragEnd, false);
+  document.removeEventListener('touchcancel', onDragCancel, false);
+  if (ds.ghost && ds.ghost.parentNode) ds.ghost.parentNode.removeChild(ds.ghost);
+  removePlaceholder();
+  if (ds.card) ds.card.style.opacity = '';
+  for (var i = 0; i < STATUSES.length; i++) {
+    var colEl = document.getElementById(COL_IDS[STATUSES[i]]).parentNode;
+    colEl.className = colEl.className.replace(' drop-hint', '');
+  }
+  dragState = null;
+}
+function onDragEnd() {
+  if (!dragState) return;
+  var ds = dragState;
+  var target = ds.targetStatus;
+  var beforeEl = ds.insertBeforeEl;
+  var wasMoved = ds.moved;
+  cleanupDrag(ds);
+  if (!wasMoved || !target) return; /* 未拖动视为点击，click 事件会自然打开详情 */
+  /* 计算插入位置在目标任务列中的序号 */
+  var box = document.getElementById(COL_IDS[target]);
+  var cards = box.getElementsByClassName('card');
+  var idx = 0, i;
+  if (beforeEl) {
+    for (i = 0; i < cards.length; i++) {
+      if (cards[i] === ds.card) continue;
+      if (cards[i] === beforeEl) break;
+      idx++;
+    }
+  } else {
+    for (i = 0; i < cards.length; i++) if (cards[i] !== ds.card) idx++;
+  }
+  /* 目标列现有任务（不含被拖动的），算出序号两侧的 sort_order，取中值插入 */
+  var list = [];
+  for (i = 0; i < tasks.length; i++) {
+    if (tasks[i].status === target && tasks[i].id !== ds.id) list.push(tasks[i]);
+  }
+  var prev = idx > 0 ? list[idx - 1] : null;
+  var next = idx < list.length ? list[idx] : null;
+  var order;
+  if (prev && next) order = (prev.sort_order + next.sort_order) / 2;
+  else if (prev) order = prev.sort_order + 1;
+  else if (next) order = next.sort_order - 1;
+  else order = 1;
+  api('PATCH', 'tasks?id=eq.' + ds.id, { status: target, sort_order: order }, function () { loadTasks(); });
+}
+function onDragCancel() {
+  if (dragState) cleanupDrag(dragState);
 }
 
 /* ---------- 状态栏 / 时钟 ---------- */

@@ -21,7 +21,7 @@
 
 1. 注册 https://supabase.com ，新建一个项目（记住数据库密码，区域选 Singapore 延迟较低）。
 2. 项目创建后，进入 **SQL Editor**，粘贴执行本仓库的 `setup.sql`。
-   （如果是从旧版本升级、已经建过 tasks 表，改为执行 `migrate.sql`——它会新增 boards 表和 content 列，并把存量任务归入「默认」看板。）
+   （如果是从旧版本升级：建过 tasks 表的执行 `migrate.sql`；已有多看看板功能的执行 `migrate2.sql` 增加排序字段。）
 3. 进入 **Authentication → Users → Add user**，创建你的登录账号（邮箱+密码）。
 4. 进入 **Authentication → Sign In / Providers**（或 Settings），**关闭 "Allow new users to sign up"**，防止陌生人注册。
 5. 进入 **Project Settings → API**，复制 `Project URL` 和 **Publishable key**（`sb_publishable_...`，即旧版的 anon key；注意不要复制 Secret key，那个绝不能公开）。
@@ -60,7 +60,7 @@ git push -u origin main
 
 ### 4. 各设备使用
 
-- **手机/电脑**：打开网址 → 登录 → 直接编辑。顶部标签切换/新建看板；任务可填标题和详细内容；页面会自动保持亮屏；点「全屏」可进入全屏。
+- **手机/电脑**：打开网址 → 登录 → 直接编辑。顶部标签切换/新建看板；任务可填标题和详细内容；**按住卡片拖动**可在三列之间移动、也可在列内上下排序；页面会自动保持亮屏；点「全屏」可进入全屏。
 - **Kindle（安卓系统）**：用浏览器打开网址 → 登录（会话会保存在本机，以后打开自动登录）→ 点「看板模式」（或直接用带 `?mode=board` 的网址收藏为书签）。看板模式下顶栏和标签栏全部隐藏，只保留三列看板和底部状态栏，退回编辑点状态栏右侧的「退出看板」小按钮。
   - 直达某张看板的书签格式：`https://你的用户名.github.io/仓库名/?mode=board&board=看板id`（看板 id 在 Supabase 的 Table Editor → boards 表里查看）。
   - 任务卡片上的详细内容只显示一行（超出省略），点卡片可弹窗查看完整内容（看板模式下弹窗为只读）。
