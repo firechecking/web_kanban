@@ -13,8 +13,8 @@
     font-family: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
     background: #fff; color: #000; font-size: 16px;
   }
-  button { font-size: 16px; cursor: pointer; }
-  input { font-size: 16px; }
+  button { font-size: 1em; cursor: pointer; }
+  input, textarea { font-size: 1em; }
 
   /* 登录页 */
   #login-view { max-width: 360px; margin: 15% auto; padding: 0 20px; }
@@ -26,18 +26,26 @@
   #login-view button { width: 100%; padding: 10px; border: 1px solid #000; background: #000; color: #fff; }
   #login-err { color: #c00; margin-top: 10px; min-height: 1.2em; text-align: center; }
 
+  /* 整体布局：display:table 三行 —— 顶部固定 / 中间滚动 / 底部状态栏固定
+     （不用 position:fixed，避免旋转时 transform 导致 fixed 失效） */
+  #app { display: table; width: 100%; height: 100%; table-layout: fixed; }
+  #app > .row { display: table-row; }
+  #app > .row.stretch { height: 100%; } /* 占满剩余高度 */
+  #app > .row > .cell { display: table-cell; vertical-align: top; }
+  #board-scroll { height: 100%; overflow-y: auto; }
+
   /* 顶栏 */
   #toolbar {
     padding: 8px 12px; border-bottom: 2px solid #000;
     overflow: hidden; white-space: nowrap;
   }
-  #toolbar .title { font-weight: bold; font-size: 18px; float: left; }
+  #toolbar .title { font-weight: bold; font-size: 1.1em; float: left; }
   #toolbar .tb-btns { float: right; }
-  .tb-btn { padding: 4px 10px; margin-left: 6px; border: 1px solid #000; background: #fff; color: #000; }
+  .tb-btn { padding: 4px 10px; margin-left: 6px; border: 1px solid #000; background: #fff; color: #000; font-size: 0.95em; }
 
   /* 看板切换标签（按钮文字全部用 ASCII，兼容老设备字体） */
   #board-tabs { padding: 6px 12px; border-bottom: 1px solid #ccc; overflow: hidden; white-space: nowrap; }
-  .tab { padding: 4px 12px; margin-right: 6px; border: 1px solid #999; background: #fff; color: #000; }
+  .tab { padding: 4px 12px; margin-right: 6px; border: 1px solid #999; background: #fff; color: #000; font-size: 0.95em; }
   .tab.on { background: #000; color: #fff; border-color: #000; }
 
   /* 添加任务 */
@@ -46,57 +54,68 @@
   #add-btn { float: right; width: 22%; padding: 8px; border: 1px solid #000; background: #000; color: #fff; }
   #add-content { clear: both; width: 100%; box-sizing: border-box; padding: 8px; margin-top: 8px; border: 1px solid #999; }
 
-  /* 三列看板：用 display:table，兼容老浏览器 */
-  #board { display: table; width: 100%; table-layout: fixed; border-collapse: collapse; }
+  /* 列标题行（在看板滚动区之外，滚动时保持不动） */
+  #board-head { display: table; width: 100%; table-layout: fixed; border-bottom: 2px solid #000; }
+
+  /* 三列看板：display:table，兼容老浏览器 */
+  #board { display: table; width: 100%; table-layout: fixed; }
   .col { display: table-cell; vertical-align: top; padding: 8px; border-right: 1px solid #ccc; }
   .col.last { border-right: none; }
-  .col h2 { font-size: 17px; padding: 4px 2px 8px; border-bottom: 2px solid #000; margin-bottom: 8px; }
+  .col h2 { font-size: 1.05em; padding: 4px 2px 6px; }
+  .inline-h { display: none; } /* 窄屏堆叠时才显示的内联列标题 */
 
   .card { border: 1px solid #999; padding: 8px; margin-bottom: 8px; background: #fff; }
   .card-title { word-wrap: break-word; }
-  .card-content { font-size: 0.85em; color: #333; margin-top: 4px; white-space: pre-wrap; word-wrap: break-word; }
+  /* 详细内容只显示一行，超出省略；点卡片看完整弹窗 */
+  .card-content {
+    font-size: 0.85em; color: #333; margin-top: 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
   .card-btns { margin-top: 6px; text-align: right; }
   .card-btns button { padding: 2px 8px; margin-left: 4px; border: 1px solid #666; background: #fff; }
   .card-btns button.dis { color: #bbb; border-color: #ddd; }
-  .empty { color: #999; font-size: 14px; padding: 4px 2px; }
+  .empty { color: #999; font-size: 0.9em; padding: 4px 2px; }
 
-  /* 底栏 */
+  /* 底部状态栏（固定不滚动） */
   #footer {
-    position: fixed; left: 0; right: 0; bottom: 0;
     padding: 6px 12px; border-top: 1px solid #ccc; background: #fff;
-    font-size: 13px; color: #333;
+    font-size: 0.85em; color: #333;
+  }
+  #btn-exit-board {
+    display: none; font-size: 0.9em; padding: 1px 8px; margin-left: 8px;
+    border: 1px solid #666; background: #fff; color: #000;
   }
 
-  /* 任务详情弹窗（查看 + 编辑共用） */
-  #modal-mask {
+  /* 弹窗（任务详情 / 设置 共用样式） */
+  .mask {
     position: fixed; top: 0; left: 0; right: 0; bottom: 0;
     background: rgba(0, 0, 0, 0.4); z-index: 10;
   }
-  #modal {
+  .dialog {
     background: #fff; max-width: 480px; margin: 10% auto;
     padding: 16px; border: 2px solid #000;
   }
-  .m-label { font-size: 13px; color: #666; margin: 10px 0 4px; }
-  #m-title { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #999; }
-  #m-content {
-    width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #999;
-    font-family: inherit; font-size: 16px;
-  }
+  .dialog h3 { font-size: 1.1em; margin-bottom: 6px; }
+  .m-label { font-size: 0.85em; color: #666; margin: 10px 0 4px; }
+  .m-input { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #999; }
+  textarea.m-input { font-family: inherit; }
   .m-btns { margin-top: 14px; text-align: right; }
   .m-btns button { padding: 6px 16px; margin-left: 8px; border: 1px solid #000; background: #fff; color: #000; }
-  #m-save { background: #000; color: #fff; }
+  .m-save { background: #000; color: #fff; }
 
-  /* 手机窄屏：列改为上下堆叠 */
+  /* 手机窄屏：列改为上下堆叠，列标题内联显示 */
   @media (max-width: 600px) {
+    #board-head { display: none; }
     #board { display: block; }
     .col { display: block; border-right: none; border-bottom: 1px solid #ccc; }
+    .inline-h { display: block; border-bottom: 2px solid #000; margin-bottom: 8px; }
   }
 
   /* 页面旋转（Kindle 系统不能横屏时，用 CSS 把内容转 90°/270°） */
   #app.rot90, #app.rot270 {
     position: fixed; top: 0; left: 0;
     width: 100vh; height: 100vw;
-    overflow: auto; background: #fff;
+    overflow: hidden; background: #fff;
     -webkit-transform-origin: left top;
     transform-origin: left top;
   }
@@ -109,21 +128,20 @@
     transform: rotate(270deg) translateX(-100%);
   }
   /* 旋转后可视区域是横向的，强制三列横排（覆盖窄屏堆叠的媒体查询） */
-  #app.rot90 #board, #app.rot270 #board { display: table; }
+  #app.rot90 #board, #app.rot270 #board,
+  #app.rot90 #board-head, #app.rot270 #board-head { display: table; }
   #app.rot90 .col, #app.rot270 .col {
     display: table-cell; border-right: 1px solid #ccc; border-bottom: none;
   }
   #app.rot90 .col.last, #app.rot270 .col.last { border-right: none; }
+  #app.rot90 .inline-h, #app.rot270 .inline-h { display: none; }
 
-  /* 看板模式（Kindle）：隐藏操作控件，字体加大，全屏展示 */
-  body.board #add-bar, body.board .card-btns,
-  body.board .tb-btn.edit-only, body.board .tab.edit-only { display: none; }
-  body.board { font-size: 20px; }
-  body.board #toolbar .title { font-size: 22px; }
-  body.board .tab { font-size: 18px; padding: 6px 14px; }
-  body.board .col h2 { font-size: 24px; }
+  /* 看板模式（Kindle）：隐藏顶栏/标签/添加区，只留看板和底部状态栏 */
+  body.board #toolbar, body.board #board-tabs, body.board #add-bar,
+  body.board .card-btns { display: none; }
+  body.board .col h2 { font-size: 1.15em; }
   body.board .card { padding: 10px; margin-bottom: 10px; }
-  body.board #footer { font-size: 15px; }
+  body.board #btn-exit-board { display: inline-block; }
 </style>
 </head>
 <body>
@@ -139,50 +157,82 @@
 </div>
 
 <div id="app" style="display:none">
-  <div id="toolbar">
-    <span class="title">任务看板</span>
-    <span class="tb-btns">
-      <button class="tb-btn edit-only" id="btn-full">全屏</button>
-      <button class="tb-btn" id="btn-rot">旋转</button>
-      <button class="tb-btn" id="btn-mode">看板模式</button>
-      <button class="tb-btn edit-only" id="btn-logout">退出</button>
-    </span>
-  </div>
-  <div id="board-tabs"></div>
-  <div id="add-bar">
-    <input type="text" id="add-input" placeholder="任务标题，回车添加">
-    <button id="add-btn">添加</button>
-    <input type="text" id="add-content" placeholder="详细内容（可选）">
-  </div>
-  <div id="board">
-    <div class="col">
-      <h2>待办 <span id="cnt-todo"></span></h2>
-      <div id="cards-todo"></div>
-    </div>
-    <div class="col">
-      <h2>进行中 <span id="cnt-doing"></span></h2>
-      <div id="cards-doing"></div>
-    </div>
-    <div class="col last">
-      <h2>已完成 <span id="cnt-done"></span></h2>
-      <div id="cards-done"></div>
-    </div>
-  </div>
-  <div id="modal-mask" style="display:none">
-    <div id="modal">
-      <div class="m-label">标题</div>
-      <input type="text" id="m-title">
-      <div class="m-label">详细内容</div>
-      <textarea id="m-content" rows="8"></textarea>
-      <div class="m-btns">
-        <button id="m-save">保存</button>
-        <button id="m-close">关闭</button>
+  <div class="row">
+    <div class="cell">
+      <div id="toolbar">
+        <span class="title">任务看板</span>
+        <span class="tb-btns">
+          <button class="tb-btn edit-only" id="btn-full">全屏</button>
+          <button class="tb-btn" id="btn-rot">旋转</button>
+          <button class="tb-btn" id="btn-mode">看板模式</button>
+          <button class="tb-btn edit-only" id="btn-settings">设置</button>
+          <button class="tb-btn edit-only" id="btn-logout">退出</button>
+        </span>
+      </div>
+      <div id="board-tabs"></div>
+      <div id="add-bar">
+        <input type="text" id="add-input" placeholder="任务标题，回车添加">
+        <button id="add-btn">添加</button>
+        <input type="text" id="add-content" placeholder="详细内容（可选）">
+      </div>
+      <div id="board-head">
+        <div class="col"><h2>待办 <span id="cnt-todo"></span></h2></div>
+        <div class="col"><h2>进行中 <span id="cnt-doing"></span></h2></div>
+        <div class="col last"><h2>已完成 <span id="cnt-done"></span></h2></div>
+      </div>
+
+      <!-- 弹窗放在 cell 内部：旋转时随 #app 一起转 -->
+      <div id="modal-mask" class="mask" style="display:none">
+        <div class="dialog">
+          <div class="m-label">标题</div>
+          <input type="text" id="m-title" class="m-input">
+          <div class="m-label">详细内容</div>
+          <textarea id="m-content" class="m-input" rows="8"></textarea>
+          <div class="m-btns">
+            <button id="m-save" class="m-save">保存</button>
+            <button id="m-close">关闭</button>
+          </div>
+        </div>
+      </div>
+      <div id="settings-mask" class="mask" style="display:none">
+        <div class="dialog">
+          <h3>设置</h3>
+          <div class="m-label">轮询间隔（秒，Kindle 上建议 5~10）</div>
+          <input type="text" id="s-poll" class="m-input">
+          <div class="m-label">字体大小（px，10~30，看板模式下自动放大 1.25 倍）</div>
+          <input type="text" id="s-font" class="m-input">
+          <div class="m-btns">
+            <button id="s-save" class="m-save">保存</button>
+            <button id="s-close">关闭</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
-  <div id="footer">
-    <span id="sync-status">尚未同步</span>
-    &nbsp;|&nbsp; 当前时间 <span id="clock">--:--:--</span>
+  <div class="row stretch">
+    <div class="cell" id="board-scroll">
+      <div id="board">
+        <div class="col">
+          <h2 class="inline-h">待办 <span id="cnt2-todo"></span></h2>
+          <div id="cards-todo"></div>
+        </div>
+        <div class="col">
+          <h2 class="inline-h">进行中 <span id="cnt2-doing"></span></h2>
+          <div id="cards-doing"></div>
+        </div>
+        <div class="col last">
+          <h2 class="inline-h">已完成 <span id="cnt2-done"></span></h2>
+          <div id="cards-done"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="row">
+    <div class="cell" id="footer">
+      <span id="sync-status">尚未同步</span>
+      &nbsp;|&nbsp; 当前时间 <span id="clock">--:--:--</span>
+      <button id="btn-exit-board">退出看板</button>
+    </div>
   </div>
 </div>
 
@@ -190,8 +240,7 @@
 /* ================= 配置（部署前填写，见 README.md） ================= */
 var CONFIG = {
   SUPABASE_URL: 'https://safqrtcdnosoysttapke.supabase.co',
-  SUPABASE_ANON_KEY: 'sb_publishable_uU8uzqK5O7G0HhUCJpYhsg_gndCN85S', /* 填 Publishable key（sb_publishable_...），可安全公开 */
-  POLL_MS: 4000 /* 轮询间隔（毫秒），Kindle 性能差可调大到 8000 */
+  SUPABASE_ANON_KEY: 'sb_publishable_uU8uzqK5O7G0HhUCJpYhsg_gndCN85S' /* 填 Publishable key（sb_publishable_...），可安全公开 */
 };
 /* ================================================================== */
 
@@ -206,28 +255,43 @@ var pollTimer = null;
 var boardMode = false;
 var ROTATIONS = ['', 'rot90', 'rot270']; /* 正常 → 顺时针90° → 逆时针90° */
 var rotIdx = 0;
+var settings = { pollSec: 4, fontSize: 16 };
 
 /* ---------- 本地存储（个别浏览器可能禁用 localStorage，全部 try/catch 兜底） ---------- */
-function saveSession() {
-  try { localStorage.setItem('kb_session', JSON.stringify(session)); } catch (e) {}
+function lsGet(key) {
+  try { return localStorage.getItem(key); } catch (e) { return null; }
 }
+function lsSet(key, val) {
+  try { localStorage.setItem(key, val); } catch (e) {}
+}
+function saveSession() { lsSet('kb_session', JSON.stringify(session)); }
 function loadStoredSession() {
-  try {
-    var s = localStorage.getItem('kb_session');
-    return s ? JSON.parse(s) : null;
-  } catch (e) { return null; }
+  var s = lsGet('kb_session');
+  if (!s) return null;
+  try { return JSON.parse(s); } catch (e) { return null; }
 }
 function clearStoredSession() {
   try { localStorage.removeItem('kb_session'); } catch (e) {}
 }
-function saveBoardId(id) {
-  try { localStorage.setItem('kb_board', String(id)); } catch (e) {}
-}
+function saveBoardId(id) { lsSet('kb_board', String(id)); }
 function loadBoardId() {
+  var v = parseInt(lsGet('kb_board'), 10);
+  return isNaN(v) ? null : v;
+}
+function loadSettings() {
+  var s = lsGet('kb_settings');
+  if (!s) return;
   try {
-    var v = parseInt(localStorage.getItem('kb_board'), 10);
-    return isNaN(v) ? null : v;
-  } catch (e) { return null; }
+    var o = JSON.parse(s);
+    if (o.pollSec >= 2 && o.pollSec <= 300) settings.pollSec = o.pollSec;
+    if (o.fontSize >= 10 && o.fontSize <= 30) settings.fontSize = o.fontSize;
+  } catch (e) {}
+}
+function saveSettings() { lsSet('kb_settings', JSON.stringify(settings)); }
+function applySettings() {
+  /* 看板模式字体放大 1.25 倍 */
+  var fs = boardMode ? Math.round(settings.fontSize * 1.25) : settings.fontSize;
+  document.body.style.fontSize = fs + 'px';
 }
 
 /* ---------- 基础网络层：只用 XHR，兼容老浏览器 ---------- */
@@ -405,6 +469,26 @@ function saveTask() {
   api('PATCH', 'tasks?id=eq.' + id, { title: title, content: content || null }, function () { loadTasks(); });
 }
 
+/* ---------- 设置弹窗 ---------- */
+function openSettings() {
+  document.getElementById('s-poll').value = settings.pollSec;
+  document.getElementById('s-font').value = settings.fontSize;
+  document.getElementById('settings-mask').style.display = 'block';
+}
+function closeSettings() {
+  document.getElementById('settings-mask').style.display = 'none';
+}
+function saveSettingsUI() {
+  var p = parseInt(document.getElementById('s-poll').value, 10);
+  var f = parseInt(document.getElementById('s-font').value, 10);
+  if (!isNaN(p) && p >= 2 && p <= 300) settings.pollSec = p;
+  if (!isNaN(f) && f >= 10 && f <= 30) settings.fontSize = f;
+  saveSettings();
+  applySettings();
+  closeSettings();
+  if (pollTimer) startPoll(); /* 用新的轮询间隔重启 */
+}
+
 /* ---------- 渲染 ---------- */
 function renderTabs() {
   var box = document.getElementById('board-tabs');
@@ -481,6 +565,7 @@ function render() {
     var box = document.getElementById('cards-' + st);
     box.innerHTML = '';
     document.getElementById('cnt-' + st).textContent = '(' + counts[st] + ')';
+    document.getElementById('cnt2-' + st).textContent = '(' + counts[st] + ')';
     var n = 0;
     for (i = 0; i < tasks.length; i++) {
       if (tasks[i].status !== st) continue;
@@ -533,6 +618,7 @@ function applyMode() {
   document.body.className = boardMode ? 'board' : '';
   document.getElementById('btn-mode').textContent = boardMode ? '编辑模式' : '看板模式';
   lastJson = ''; /* 强制重绘（看板模式不渲染按钮） */
+  applySettings();
   renderTabs();
   render();
 }
@@ -540,13 +626,11 @@ function applyMode() {
 /* ---------- 页面旋转（CSS 旋转，兼容安卓 4.4） ---------- */
 function applyRotation() {
   document.getElementById('app').className = ROTATIONS[rotIdx];
-  try { localStorage.setItem('kb_rot', String(rotIdx)); } catch (e) {}
+  lsSet('kb_rot', String(rotIdx));
 }
 function loadRotation() {
-  try {
-    var v = parseInt(localStorage.getItem('kb_rot'), 10);
-    rotIdx = (v >= 0 && v < ROTATIONS.length) ? v : 0;
-  } catch (e) { rotIdx = 0; }
+  var v = parseInt(lsGet('kb_rot'), 10);
+  rotIdx = (v >= 0 && v < ROTATIONS.length) ? v : 0;
 }
 
 /* ---------- 视图切换 ---------- */
@@ -558,7 +642,7 @@ function showLogin(msg) {
 }
 function startApp() {
   document.getElementById('login-view').style.display = 'none';
-  document.getElementById('app').style.display = 'block';
+  document.getElementById('app').style.display = 'table';
   boardMode = /[?&]mode=board/.test(location.search);
   var q = /[?&]board=(\d+)/.exec(location.search); /* Kindle 书签可用 ?board=N 直达某看板 */
   currentBoard = q ? parseInt(q[1], 10) : loadBoardId();
@@ -575,7 +659,7 @@ function startPoll() {
     loadBoards(false);
     loadTasks();
     tickClock();
-  }, CONFIG.POLL_MS);
+  }, settings.pollSec * 1000);
 }
 function stopPoll() {
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
@@ -583,6 +667,8 @@ function stopPoll() {
 
 /* ---------- 事件绑定与入口 ---------- */
 window.onload = function () {
+  loadSettings();
+
   document.getElementById('login-form').onsubmit = function () {
     var email = document.getElementById('login-email').value;
     var pass = document.getElementById('login-pass').value;
@@ -612,9 +698,26 @@ window.onload = function () {
     boardMode = !boardMode;
     applyMode();
   };
+  document.getElementById('btn-exit-board').onclick = function () {
+    boardMode = false;
+    applyMode();
+  };
   document.getElementById('btn-rot').onclick = function () {
     rotIdx = (rotIdx + 1) % ROTATIONS.length;
     applyRotation();
+  };
+  document.getElementById('btn-settings').onclick = openSettings;
+  document.getElementById('s-save').onclick = saveSettingsUI;
+  document.getElementById('s-close').onclick = closeSettings;
+  document.getElementById('settings-mask').onclick = function (e) {
+    e = e || window.event;
+    var target = e.target || e.srcElement;
+    if (target === document.getElementById('settings-mask')) closeSettings();
+  };
+  document.getElementById('btn-logout').onclick = function () {
+    session = null;
+    clearStoredSession();
+    showLogin();
   };
   document.getElementById('m-save').onclick = saveTask;
   document.getElementById('m-close').onclick = closeTask;
@@ -622,11 +725,6 @@ window.onload = function () {
     e = e || window.event;
     var target = e.target || e.srcElement;
     if (target === document.getElementById('modal-mask')) closeTask();
-  };
-  document.getElementById('btn-logout').onclick = function () {
-    session = null;
-    clearStoredSession();
-    showLogin();
   };
   /* 全屏：老设备（如安卓 4.4 WebView）不支持 Fullscreen API，直接隐藏按钮 */
   var fullEl = document.documentElement;
