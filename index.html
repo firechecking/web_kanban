@@ -88,8 +88,10 @@
 
   /* 弹窗（任务详情 / 设置 共用样式） */
   .mask {
-    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
     background: rgba(0, 0, 0, 0.4); z-index: 999;
+    -webkit-transform: translateZ(0); /* 强制独立合成层，对抗老 WebView 滚动区的层叠 bug */
+    transform: translateZ(0);
   }
   .dialog {
     background: #fff; max-width: 480px; margin: 10% auto;
@@ -450,6 +452,12 @@ function delTask(id, title) {
   api('DELETE', 'tasks?id=eq.' + id, null, function () { loadTasks(); });
 }
 
+/* 弹窗打开时隐藏任务滚动区：老 WebView 会把 overflow 滚动区提升为合成层压在弹窗上，
+   z-index 管不住，只能直接藏起来，关闭时恢复 */
+function setBoardHidden(hidden) {
+  document.getElementById('board-scroll').style.visibility = hidden ? 'hidden' : '';
+}
+
 /* ---------- 任务详情弹窗：点击卡片打开；编辑模式可改标题/内容，看板模式只读 ---------- */
 var editingId = null;
 function openTask(t) {
@@ -460,10 +468,12 @@ function openTask(t) {
   document.getElementById('m-content').readOnly = boardMode;
   document.getElementById('m-save').style.display = boardMode ? 'none' : '';
   document.getElementById('modal-mask').style.display = 'block';
+  setBoardHidden(true);
 }
 function closeTask() {
   editingId = null;
   document.getElementById('modal-mask').style.display = 'none';
+  setBoardHidden(false);
 }
 function saveTask() {
   if (!editingId) return;
@@ -480,9 +490,11 @@ function openSettings() {
   document.getElementById('s-poll').value = settings.pollSec;
   document.getElementById('s-font').value = settings.fontSize;
   document.getElementById('settings-mask').style.display = 'block';
+  setBoardHidden(true);
 }
 function closeSettings() {
   document.getElementById('settings-mask').style.display = 'none';
+  setBoardHidden(false);
 }
 function saveSettingsUI() {
   var p = parseInt(document.getElementById('s-poll').value, 10);
