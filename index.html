@@ -25,7 +25,6 @@
   }
   #login-view button { width: 100%; padding: 10px; border: 1px solid #000; background: #000; color: #fff; }
   #login-err { color: #c00; margin-top: 10px; min-height: 1.2em; text-align: center; }
-  #login-hint { color: #666; font-size: 13px; margin-top: 14px; text-align: center; }
 
   /* 顶栏 */
   #toolbar {
@@ -88,14 +87,12 @@
     <button type="submit">登 录</button>
   </form>
   <div id="login-err"></div>
-  <div id="login-hint">Kindle 上无需手动登录：在电脑/手机登录后点击「Kindle链接」，用 Kindle 打开生成的链接即可。</div>
 </div>
 
 <div id="app" style="display:none">
   <div id="toolbar">
     <span class="title">任务看板</span>
     <span class="tb-btns">
-      <button class="tb-btn edit-only" id="btn-kindle">Kindle链接</button>
       <button class="tb-btn edit-only" id="btn-full">全屏</button>
       <button class="tb-btn" id="btn-mode">看板模式</button>
       <button class="tb-btn edit-only" id="btn-logout">退出</button>
@@ -141,7 +138,7 @@ var lastJson = '';
 var pollTimer = null;
 var boardMode = false;
 
-/* ---------- 本地存储（Kindle 上可能不可用，全部 try/catch） ---------- */
+/* ---------- 本地存储（个别浏览器可能禁用 localStorage，全部 try/catch 兜底） ---------- */
 function saveSession() {
   try { localStorage.setItem('kb_session', JSON.stringify(session)); } catch (e) {}
 }
@@ -318,7 +315,7 @@ function tickClock() {
   document.getElementById('clock').textContent = nowStr();
 }
 
-/* ---------- 屏幕常亮（手机/电脑有效；Kindle 需在系统设置里关闭休眠） ---------- */
+/* ---------- 屏幕常亮（手机/电脑/安卓 Kindle 均支持 Wake Lock） ---------- */
 function requestWakeLock() {
   try {
     if ('wakeLock' in navigator && navigator.wakeLock.request) {
@@ -336,18 +333,6 @@ function applyMode() {
   document.getElementById('btn-mode').textContent = boardMode ? '编辑模式' : '看板模式';
   lastJson = ''; /* 强制重绘（看板模式不渲染按钮） */
   render();
-}
-
-/* ---------- Kindle 免登录链接：把 refresh_token 放进链接 ---------- */
-function genKindleLink() {
-  if (!session || !session.rt) return;
-  var base = location.href.split('#')[0].split('?')[0];
-  var url = base + '?mode=board#rt=' + encodeURIComponent(session.rt);
-  prompt('用 Kindle 浏览器打开以下链接（链接即钥匙，请勿泄露给他人）：', url);
-}
-function getHashRt() {
-  var m = /[#&]rt=([^&]+)/.exec(location.hash || '');
-  return m ? decodeURIComponent(m[1]) : null;
 }
 
 /* ---------- 视图切换 ---------- */
@@ -404,7 +389,6 @@ window.onload = function () {
     boardMode = !boardMode;
     applyMode();
   };
-  document.getElementById('btn-kindle').onclick = genKindleLink;
   document.getElementById('btn-logout').onclick = function () {
     session = null;
     clearStoredSession();
@@ -420,20 +404,6 @@ window.onload = function () {
 
   if (CONFIG.SUPABASE_URL.indexOf('YOUR_PROJECT') !== -1) {
     showLogin('请先在 index.html 顶部填写 SUPABASE_URL 和 SUPABASE_ANON_KEY');
-    return;
-  }
-
-  /* Kindle 链接带 refresh_token：直接换会话，无需打字登录 */
-  var rt = getHashRt();
-  if (rt) {
-    session = { at: '', rt: rt };
-    refreshSession(function (err) {
-      if (err) { showLogin('链接已失效，请在电脑/手机上重新生成 Kindle 链接'); }
-      else {
-        try { if (history.replaceState) history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-        startApp();
-      }
-    });
     return;
   }
 
