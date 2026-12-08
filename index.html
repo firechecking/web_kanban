@@ -35,12 +35,18 @@
   #toolbar .tb-btns { float: right; }
   .tb-btn { padding: 4px 10px; margin-left: 6px; border: 1px solid #000; background: #fff; color: #000; }
 
+  /* 看板切换标签（按钮文字全部用 ASCII，兼容老设备字体） */
+  #board-tabs { padding: 6px 12px; border-bottom: 1px solid #ccc; overflow: hidden; white-space: nowrap; }
+  .tab { padding: 4px 12px; margin-right: 6px; border: 1px solid #999; background: #fff; color: #000; }
+  .tab.on { background: #000; color: #fff; border-color: #000; }
+
   /* 添加任务 */
   #add-bar { padding: 10px 12px; border-bottom: 1px solid #ccc; overflow: hidden; }
   #add-input { float: left; width: 75%; padding: 8px; border: 1px solid #999; box-sizing: border-box; }
   #add-btn { float: right; width: 22%; padding: 8px; border: 1px solid #000; background: #000; color: #fff; }
+  #add-content { clear: both; width: 100%; box-sizing: border-box; padding: 8px; margin-top: 8px; border: 1px solid #999; }
 
-  /* 三列看板：用 display:table，兼容 Kindle 老浏览器 */
+  /* 三列看板：用 display:table，兼容老浏览器 */
   #board { display: table; width: 100%; table-layout: fixed; border-collapse: collapse; }
   .col { display: table-cell; vertical-align: top; padding: 8px; border-right: 1px solid #ccc; }
   .col.last { border-right: none; }
@@ -48,6 +54,7 @@
 
   .card { border: 1px solid #999; padding: 8px; margin-bottom: 8px; background: #fff; }
   .card-title { word-wrap: break-word; }
+  .card-content { font-size: 0.85em; color: #333; margin-top: 4px; white-space: pre-wrap; word-wrap: break-word; }
   .card-btns { margin-top: 6px; text-align: right; }
   .card-btns button { padding: 2px 8px; margin-left: 4px; border: 1px solid #666; background: #fff; }
   .card-btns button.dis { color: #bbb; border-color: #ddd; }
@@ -59,7 +66,6 @@
     padding: 6px 12px; border-top: 1px solid #ccc; background: #fff;
     font-size: 13px; color: #333;
   }
-  #sync-bad { color: #c00; }
 
   /* 手机窄屏：列改为上下堆叠 */
   @media (max-width: 600px) {
@@ -69,9 +75,10 @@
 
   /* 看板模式（Kindle）：隐藏操作控件，字体加大，全屏展示 */
   body.board #add-bar, body.board .card-btns,
-  body.board .tb-btn.edit-only { display: none; }
+  body.board .tb-btn.edit-only, body.board .tab.edit-only { display: none; }
   body.board { font-size: 20px; }
   body.board #toolbar .title { font-size: 22px; }
+  body.board .tab { font-size: 18px; padding: 6px 14px; }
   body.board .col h2 { font-size: 24px; }
   body.board .card { padding: 10px; margin-bottom: 10px; }
   body.board #footer { font-size: 15px; }
@@ -98,9 +105,11 @@
       <button class="tb-btn edit-only" id="btn-logout">退出</button>
     </span>
   </div>
+  <div id="board-tabs"></div>
   <div id="add-bar">
-    <input type="text" id="add-input" placeholder="输入新任务，回车添加">
+    <input type="text" id="add-input" placeholder="任务标题，回车添加">
     <button id="add-btn">添加</button>
+    <input type="text" id="add-content" placeholder="详细内容（可选）">
   </div>
   <div id="board">
     <div class="col">
@@ -132,9 +141,12 @@ var CONFIG = {
 /* ================================================================== */
 
 var STATUSES = ['todo', 'doing', 'done'];
-var session = null;      /* {at: access_token, rt: refresh_token} */
-var tasks = [];
-var lastJson = '';
+var session = null;        /* {at: access_token, rt: refresh_token} */
+var boards = [];           /* 所有看板 */
+var currentBoard = null;   /* 当前看板 id */
+var tasks = [];            /* 当前看板下的任务 */
+var lastJson = '';         /* 任务数据快照，用于变化检测 */
+var lastBoardsJson = '';
 var pollTimer = null;
 var boardMode = false;
 
@@ -150,6 +162,15 @@ function loadStoredSession() {
 }
 function clearStoredSession() {
   try { localStorage.removeItem('kb_session'); } catch (e) {}
+}
+function saveBoardId(id) {
+  try { localStorage.setItem('kb_board', String(id)); } catch (e) {}
+}
+function loadBoardId() {
+  try {
+    var v = parseInt(localStorage.getItem('kb_board'), 10);
+    return isNaN(v) ? null : v;
+  } catch (e) { return null; }
 }
 
 /* ---------- 基础网络层：只用 XHR，兼容老浏览器 ---------- */
@@ -194,7 +215,8 @@ function api(method, path, body, cb, retried) {
     {
       'apikey': CONFIG.SUPABASE_ANON_KEY,
       'Authorization': 'Bearer ' + session.at,
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
+      'Prefer': 'return=representation'
     },
     body,
     function (status, data) {
@@ -209,12 +231,66 @@ function api(method, path, body, cb, retried) {
     });
 }
 
-/* ---------- 数据操作：按行读写，天然避免多设备整板覆盖 ---------- */
+/* ---------- 看板（board）操作 ---------- */
+function loadBoards(createIfEmpty, cb) {
+  api('GET', 'boards?select=id,name&order=id.asc', null, function (status, data) {
+    if (status === 200 && data) {
+      if (data.length === 0 && createIfEmpty) {
+        api('POST', 'boards', { name: '默认' }, function () { loadBoards(false, cb); });
+        return;
+      }
+      var j = JSON.stringify(data);
+      if (j !== lastBoardsJson) { lastBoardsJson = j; boards = data; }
+      var found = false, i;
+      for (i = 0; i < boards.length; i++) if (boards[i].id === currentBoard) { found = true; break; }
+      if (!found) { /* 当前看板不存在（被其他设备删除）则切到第一个 */
+        currentBoard = boards.length ? boards[0].id : null;
+        if (currentBoard) saveBoardId(currentBoard);
+        lastJson = '';
+      }
+      renderTabs();
+    }
+    if (cb) cb();
+  });
+}
+function selectBoard(id) {
+  if (id === currentBoard) return;
+  currentBoard = id;
+  saveBoardId(id);
+  lastJson = '';
+  tasks = [];
+  renderTabs();
+  loadTasks();
+}
+function addBoard() {
+  var name = prompt('新看板名称：');
+  if (!name) return;
+  name = name.replace(/^\s+|\s+$/g, '');
+  if (!name) return;
+  api('POST', 'boards', { name: name }, function (status, data) {
+    loadBoards(false, function () {
+      if ((status === 200 || status === 201) && data && data.length) selectBoard(data[0].id);
+    });
+  });
+}
+function delBoard() {
+  if (!currentBoard) return;
+  var name = '', i;
+  for (i = 0; i < boards.length; i++) if (boards[i].id === currentBoard) { name = boards[i].name; break; }
+  if (!confirm('删除看板「' + name + '」？里面的所有任务会一起删除。')) return;
+  api('DELETE', 'boards?id=eq.' + currentBoard, null, function () {
+    currentBoard = null;
+    loadBoards(true, function () { loadTasks(); });
+  });
+}
+
+/* ---------- 任务操作：按行读写，天然避免多设备整板覆盖 ---------- */
 function loadTasks() {
-  api('GET', 'tasks?select=id,title,status&order=id.asc', null, function (status, data) {
+  if (!currentBoard) { render(); return; }
+  api('GET', 'tasks?select=id,title,content,status&board_id=eq.' + currentBoard + '&order=id.asc', null, function (status, data) {
     if (status === 200 && data) {
       var j = JSON.stringify(data);
-      if (j !== lastJson) { /* 数据没变就不重绘，减轻 Kindle 负担 */
+      if (j !== lastJson) { /* 数据没变就不重绘，减轻老设备负担 */
         lastJson = j;
         tasks = data;
         render();
@@ -225,8 +301,14 @@ function loadTasks() {
     }
   });
 }
-function addTask(title) {
-  api('POST', 'tasks', { title: title, status: 'todo' }, function () { loadTasks(); });
+function addTask(title, content) {
+  if (!currentBoard) return;
+  api('POST', 'tasks', {
+    title: title,
+    content: content || null,
+    status: 'todo',
+    board_id: currentBoard
+  }, function () { loadTasks(); });
 }
 function moveTask(id, dir) {
   var i, t = null;
@@ -242,6 +324,30 @@ function delTask(id, title) {
 }
 
 /* ---------- 渲染 ---------- */
+function renderTabs() {
+  var box = document.getElementById('board-tabs');
+  box.innerHTML = '';
+  var i;
+  for (i = 0; i < boards.length; i++) {
+    (function (b) {
+      var t = document.createElement('button');
+      t.className = 'tab' + (b.id === currentBoard ? ' on' : '');
+      t.textContent = b.name;
+      t.onclick = function () { selectBoard(b.id); };
+      box.appendChild(t);
+    })(boards[i]);
+  }
+  var add = document.createElement('button');
+  add.className = 'tab edit-only';
+  add.textContent = '+ 新建';
+  add.onclick = addBoard;
+  box.appendChild(add);
+  var del = document.createElement('button');
+  del.className = 'tab edit-only';
+  del.textContent = '删除看板';
+  del.onclick = delBoard;
+  box.appendChild(del);
+}
 function makeBtn(text, disabled, handler) {
   var b = document.createElement('button');
   b.textContent = text;
@@ -256,13 +362,19 @@ function makeCard(t) {
   title.className = 'card-title';
   title.textContent = t.title; /* textContent 防 XSS */
   card.appendChild(title);
+  if (t.content) {
+    var content = document.createElement('div');
+    content.className = 'card-content';
+    content.textContent = t.content;
+    card.appendChild(content);
+  }
   if (!boardMode) {
     var idx = STATUSES.indexOf(t.status);
     var btns = document.createElement('div');
     btns.className = 'card-btns';
-    btns.appendChild(makeBtn('◀', idx === 0, function () { moveTask(t.id, -1); }));
-    btns.appendChild(makeBtn('▶', idx === STATUSES.length - 1, function () { moveTask(t.id, 1); }));
-    btns.appendChild(makeBtn('✕', false, function () { delTask(t.id, t.title); }));
+    btns.appendChild(makeBtn('<', idx === 0, function () { moveTask(t.id, -1); }));
+    btns.appendChild(makeBtn('>', idx === STATUSES.length - 1, function () { moveTask(t.id, 1); }));
+    btns.appendChild(makeBtn('X', false, function () { delTask(t.id, t.title); }));
     card.appendChild(btns);
   }
   return card;
@@ -303,7 +415,6 @@ function nowStr() {
 function setSync(ok) {
   var el = document.getElementById('sync-status');
   if (ok) {
-    el.id = 'sync-status';
     el.textContent = '已同步 ' + nowStr();
     el.style.color = '';
   } else {
@@ -315,7 +426,7 @@ function tickClock() {
   document.getElementById('clock').textContent = nowStr();
 }
 
-/* ---------- 屏幕常亮（手机/电脑/安卓 Kindle 均支持 Wake Lock） ---------- */
+/* ---------- 屏幕常亮（需浏览器支持 Wake Lock；不支持的设备请在系统设置里关闭休眠） ---------- */
 function requestWakeLock() {
   try {
     if ('wakeLock' in navigator && navigator.wakeLock.request) {
@@ -332,6 +443,7 @@ function applyMode() {
   document.body.className = boardMode ? 'board' : '';
   document.getElementById('btn-mode').textContent = boardMode ? '编辑模式' : '看板模式';
   lastJson = ''; /* 强制重绘（看板模式不渲染按钮） */
+  renderTabs();
   render();
 }
 
@@ -346,14 +458,17 @@ function startApp() {
   document.getElementById('login-view').style.display = 'none';
   document.getElementById('app').style.display = 'block';
   boardMode = /[?&]mode=board/.test(location.search);
+  var q = /[?&]board=(\d+)/.exec(location.search); /* Kindle 书签可用 ?board=N 直达某看板 */
+  currentBoard = q ? parseInt(q[1], 10) : loadBoardId();
   applyMode();
   requestWakeLock();
-  loadTasks();
+  loadBoards(true, function () { loadTasks(); });
   startPoll();
 }
 function startPoll() {
   stopPoll();
   pollTimer = setInterval(function () {
+    loadBoards(false);
     loadTasks();
     tickClock();
   }, CONFIG.POLL_MS);
@@ -374,16 +489,20 @@ window.onload = function () {
     });
     return false;
   };
-  document.getElementById('add-btn').onclick = function () {
+  var doAdd = function () {
     var input = document.getElementById('add-input');
+    var cInput = document.getElementById('add-content');
     var v = input.value.replace(/^\s+|\s+$/g, '');
     if (!v) return;
+    var c = cInput.value.replace(/^\s+|\s+$/g, '');
     input.value = '';
-    addTask(v);
+    cInput.value = '';
+    addTask(v, c);
   };
+  document.getElementById('add-btn').onclick = doAdd;
   document.getElementById('add-input').onkeydown = function (e) {
     e = e || window.event;
-    if ((e.keyCode || e.which) === 13) document.getElementById('add-btn').onclick();
+    if ((e.keyCode || e.which) === 13) doAdd();
   };
   document.getElementById('btn-mode').onclick = function () {
     boardMode = !boardMode;
@@ -394,15 +513,24 @@ window.onload = function () {
     clearStoredSession();
     showLogin();
   };
-  document.getElementById('btn-full').onclick = function () {
-    var el = document.documentElement;
-    try {
-      if (el.requestFullscreen) el.requestFullscreen();
-      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-    } catch (e) {}
-  };
+  /* 全屏：老设备（如安卓 4.4 WebView）不支持 Fullscreen API，直接隐藏按钮 */
+  var fullEl = document.documentElement;
+  var canFull = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled ||
+                   document.mozFullScreenEnabled || document.msFullscreenEnabled);
+  if (!canFull) {
+    document.getElementById('btn-full').style.display = 'none';
+  } else {
+    document.getElementById('btn-full').onclick = function () {
+      try {
+        if (fullEl.requestFullscreen) fullEl.requestFullscreen();
+        else if (fullEl.webkitRequestFullscreen) fullEl.webkitRequestFullscreen();
+        else if (fullEl.mozRequestFullScreen) fullEl.mozRequestFullScreen();
+        else if (fullEl.msRequestFullscreen) fullEl.msRequestFullscreen();
+      } catch (e) {}
+    };
+  }
 
-  if (CONFIG.SUPABASE_URL.indexOf('YOUR_PROJECT') !== -1) {
+  if (CONFIG.SUPABASE_URL.indexOf('YOUR_PROJECT') !== -1 || CONFIG.SUPABASE_ANON_KEY.indexOf('YOUR_') !== -1) {
     showLogin('请先在 index.html 顶部填写 SUPABASE_URL 和 SUPABASE_ANON_KEY');
     return;
   }
