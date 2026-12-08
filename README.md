@@ -21,7 +21,7 @@
 2. 项目创建后，进入 **SQL Editor**，粘贴执行本仓库的 `setup.sql`。
 3. 进入 **Authentication → Users → Add user**，创建你的登录账号（邮箱+密码）。
 4. 进入 **Authentication → Sign In / Providers**（或 Settings），**关闭 "Allow new users to sign up"**，防止陌生人注册。
-5. 进入 **Project Settings → API**，复制 `Project URL` 和 `anon public key`。
+5. 进入 **Project Settings → API**，复制 `Project URL` 和 **Publishable key**（`sb_publishable_...`，即旧版的 anon key；注意不要复制 Secret key，那个绝不能公开）。
 
 ### 2. 填写配置
 
@@ -35,7 +35,7 @@ var CONFIG = {
 };
 ```
 
-> anon key 写在公开页面里是安全的：RLS 已保证只有登录用户能读写数据。
+> Publishable key（旧称 anon key）写在公开页面里是安全的：它只是项目标识符，RLS 已保证只有登录用户能读写数据。需要保密的只有 Secret key 和你的登录密码。
 
 ### 3. 部署到 GitHub Pages
 
