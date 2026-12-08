@@ -70,18 +70,16 @@
   #board .col.c2 { left: 33.33%; }
   #board .col.c3 { left: 66.66%; border-right: none; }
 
-  /* 卡片：紧凑单行，标题+内容一行显示，超出省略；点卡片看完整弹窗 */
+  /* 卡片：标题独占一行可换行；内容单独一行，超出省略；点卡片看完整弹窗 */
   .card {
-    position: relative; border: 1px solid #999; padding: 4px 26px 4px 6px;
+    border: 1px solid #999; padding: 4px 6px;
     margin-bottom: 4px; background: #fff;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     cursor: pointer;
   }
-  .card-title { }
-  .card-content { font-size: 0.85em; color: #666; margin-left: 8px; }
-  .card-x {
-    position: absolute; right: 2px; top: 2px; padding: 0 5px;
-    border: 1px solid #666; background: #fff; font-size: 0.8em; line-height: 1.5;
+  .card-title { display: block; white-space: normal; word-wrap: break-word; }
+  .card-content {
+    display: block; font-size: 0.85em; color: #666; margin-top: 2px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   /* 拖拽 */
   .drag-ghost {
@@ -122,6 +120,7 @@
   .m-btns { margin-top: 14px; text-align: right; }
   .m-btns button { padding: 6px 16px; margin-left: 8px; border: 1px solid #000; background: #fff; color: #000; }
   .m-save { background: #000; color: #fff; }
+  #m-del { float: left; margin-left: 0; color: #c00; border-color: #c00; }
 
   /* 手机窄屏：列改为上下堆叠，整体一起滚动，列标题内联显示 */
   @media (max-width: 600px) {
@@ -236,6 +235,7 @@
       <div class="m-label">详细内容</div>
       <textarea id="m-content" class="m-input" rows="8"></textarea>
       <div class="m-btns">
+        <button id="m-del">删除</button>
         <button id="m-save" class="m-save">保存</button>
         <button id="m-close">关闭</button>
       </div>
@@ -496,6 +496,7 @@ function openTask(t) {
   document.getElementById('m-title').readOnly = boardMode;
   document.getElementById('m-content').readOnly = boardMode;
   document.getElementById('m-save').style.display = boardMode ? 'none' : '';
+  document.getElementById('m-del').style.display = boardMode ? 'none' : '';
   document.getElementById('modal-mask').style.display = 'block';
   setBoardHidden(true);
 }
@@ -566,30 +567,11 @@ function renderTabs() {
   box.appendChild(del);
   layout(); /* 标签数量变化会影响头部高度 */
 }
-function makeBtn(text, disabled, handler) {
-  var b = document.createElement('button');
-  b.textContent = text;
-  if (disabled) { b.className = 'dis'; }
-  else {
-    b.onclick = function (e) { /* 阻止冒泡，避免触发卡片的详情弹窗 */
-      e = e || window.event;
-      if (e.stopPropagation) e.stopPropagation();
-      else e.cancelBubble = true;
-      handler();
-    };
-  }
-  return b;
-}
 function makeCard(t) {
   var card = document.createElement('div');
   card.className = 'card';
   card._taskId = t.id;
   card.onclick = function () { openTask(t); }; /* 点击卡片查看/编辑详情 */
-  if (!boardMode) {
-    var x = makeBtn('X', false, function () { delTask(t.id, t.title); });
-    x.className = 'card-x';
-    card.appendChild(x);
-  }
   var title = document.createElement('span');
   title.className = 'card-title';
   title.textContent = t.title; /* textContent 防 XSS */
@@ -927,6 +909,13 @@ window.onload = function () {
     showLogin();
   };
   document.getElementById('m-save').onclick = saveTask;
+  document.getElementById('m-del').onclick = function () {
+    if (!editingId) return;
+    var id = editingId;
+    var title = document.getElementById('m-title').value;
+    closeTask();
+    delTask(id, title);
+  };
   document.getElementById('m-close').onclick = closeTask;
   document.getElementById('modal-mask').onclick = function (e) { /* 点遮罩空白处关闭 */
     e = e || window.event;
