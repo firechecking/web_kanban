@@ -81,10 +81,11 @@
     padding: 6px 12px; border-top: 1px solid #ccc; background: #fff;
     font-size: 0.85em; color: #333;
   }
-  #btn-exit-board {
-    display: none; font-size: 0.9em; padding: 1px 8px; margin-left: 8px;
+  #btn-exit-board, #btn-refresh {
+    font-size: 0.9em; padding: 1px 8px; margin-left: 8px;
     border: 1px solid #666; background: #fff; color: #000;
   }
+  #btn-exit-board { display: none; }
 
   /* 弹窗（任务详情 / 设置 共用样式） */
   .mask {
@@ -197,7 +198,7 @@
       <div id="settings-mask" class="mask" style="display:none">
         <div class="dialog">
           <h3>设置</h3>
-          <div class="m-label">轮询间隔（秒，Kindle 上建议 5~10）</div>
+          <div class="m-label">轮询间隔（秒，0 = 关闭自动刷新，Kindle 省电可设 0 后用「刷新」按钮手动更新）</div>
           <input type="text" id="s-poll" class="m-input">
           <div class="m-label">字体大小（px，10~30，看板模式下自动放大 1.25 倍）</div>
           <input type="text" id="s-font" class="m-input">
@@ -231,6 +232,7 @@
     <div class="cell" id="footer">
       <span id="sync-status">尚未同步</span>
       &nbsp;|&nbsp; 当前时间 <span id="clock">--:--:--</span>
+      <button id="btn-refresh">刷新</button>
       <button id="btn-exit-board">退出看板</button>
     </div>
   </div>
@@ -283,7 +285,7 @@ function loadSettings() {
   if (!s) return;
   try {
     var o = JSON.parse(s);
-    if (o.pollSec >= 2 && o.pollSec <= 300) settings.pollSec = o.pollSec;
+    if (o.pollSec >= 0 && o.pollSec <= 300) settings.pollSec = o.pollSec;
     if (o.fontSize >= 10 && o.fontSize <= 30) settings.fontSize = o.fontSize;
   } catch (e) {}
 }
@@ -481,12 +483,12 @@ function closeSettings() {
 function saveSettingsUI() {
   var p = parseInt(document.getElementById('s-poll').value, 10);
   var f = parseInt(document.getElementById('s-font').value, 10);
-  if (!isNaN(p) && p >= 2 && p <= 300) settings.pollSec = p;
+  if (!isNaN(p) && p >= 0 && p <= 300) settings.pollSec = p;
   if (!isNaN(f) && f >= 10 && f <= 30) settings.fontSize = f;
   saveSettings();
   applySettings();
   closeSettings();
-  if (pollTimer) startPoll(); /* 用新的轮询间隔重启 */
+  startPoll(); /* 用新的轮询间隔重启 */
 }
 
 /* ---------- 渲染 ---------- */
@@ -653,13 +655,22 @@ function startApp() {
   loadBoards(true, function () { loadTasks(); });
   startPoll();
 }
+function manualRefresh() {
+  loadBoards(false);
+  loadTasks();
+  tickClock();
+}
 function startPoll() {
   stopPoll();
+  /* pollSec = 0 时关闭自动刷新（省电），仅每 30 秒更新一次时钟 */
+  var interval = settings.pollSec > 0 ? settings.pollSec * 1000 : 30000;
   pollTimer = setInterval(function () {
-    loadBoards(false);
-    loadTasks();
+    if (settings.pollSec > 0) {
+      loadBoards(false);
+      loadTasks();
+    }
     tickClock();
-  }, settings.pollSec * 1000);
+  }, interval);
 }
 function stopPoll() {
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
@@ -698,6 +709,7 @@ window.onload = function () {
     boardMode = !boardMode;
     applyMode();
   };
+  document.getElementById('btn-refresh').onclick = manualRefresh;
   document.getElementById('btn-exit-board').onclick = function () {
     boardMode = false;
     applyMode();
