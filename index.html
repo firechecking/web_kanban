@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ffffff">
+<title>任务看板</title>
+<style>
+  * { margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #fff; color: #000; font-size: 16px;
+  }
+  button { font-size: 16px; cursor: pointer; }
+  input { font-size: 16px; }
+
+  /* 登录页 */
+  #login-view { max-width: 360px; margin: 15% auto; padding: 0 20px; }
+  #login-view h1 { font-size: 22px; margin-bottom: 16px; text-align: center; }
+  #login-view input {
+    display: block; width: 100%; box-sizing: border-box;
+    padding: 10px; margin-bottom: 10px; border: 1px solid #999;
+  }
+  #login-view button { width: 100%; padding: 10px; border: 1px solid #000; background: #000; color: #fff; }
+  #login-err { color: #c00; margin-top: 10px; min-height: 1.2em; text-align: center; }
+  #login-hint { color: #666; font-size: 13px; margin-top: 14px; text-align: center; }
+
+  /* 顶栏 */
+  #toolbar {
+    padding: 8px 12px; border-bottom: 2px solid #000;
+    overflow: hidden; white-space: nowrap;
+  }
+  #toolbar .title { font-weight: bold; font-size: 18px; float: left; }
+  #toolbar .tb-btns { float: right; }
+  .tb-btn { padding: 4px 10px; margin-left: 6px; border: 1px solid #000; background: #fff; color: #000; }
+
+  /* 添加任务 */
+  #add-bar { padding: 10px 12px; border-bottom: 1px solid #ccc; overflow: hidden; }
+  #add-input { float: left; width: 75%; padding: 8px; border: 1px solid #999; box-sizing: border-box; }
+  #add-btn { float: right; width: 22%; padding: 8px; border: 1px solid #000; background: #000; color: #fff; }
+
+  /* 三列看板：用 display:table，兼容 Kindle 老浏览器 */
+  #board { display: table; width: 100%; table-layout: fixed; border-collapse: collapse; }
+  .col { display: table-cell; vertical-align: top; padding: 8px; border-right: 1px solid #ccc; }
+  .col.last { border-right: none; }
+  .col h2 { font-size: 17px; padding: 4px 2px 8px; border-bottom: 2px solid #000; margin-bottom: 8px; }
+
+  .card { border: 1px solid #999; padding: 8px; margin-bottom: 8px; background: #fff; }
+  .card-title { word-wrap: break-word; }
+  .card-btns { margin-top: 6px; text-align: right; }
+  .card-btns button { padding: 2px 8px; margin-left: 4px; border: 1px solid #666; background: #fff; }
+  .card-btns button.dis { color: #bbb; border-color: #ddd; }
+  .empty { color: #999; font-size: 14px; padding: 4px 2px; }
+
+  /* 底栏 */
+  #footer {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    padding: 6px 12px; border-top: 1px solid #ccc; background: #fff;
+    font-size: 13px; color: #333;
+  }
+  #sync-bad { color: #c00; }
+
+  /* 手机窄屏：列改为上下堆叠 */
+  @media (max-width: 600px) {
+    #board { display: block; }
+    .col { display: block; border-right: none; border-bottom: 1px solid #ccc; }
+  }
+
+  /* 看板模式（Kindle）：隐藏操作控件，字体加大，全屏展示 */
+  body.board #add-bar, body.board .card-btns,
+  body.board .tb-btn.edit-only { display: none; }
+  body.board { font-size: 20px; }
+  body.board #toolbar .title { font-size: 22px; }
+  body.board .col h2 { font-size: 24px; }
+  body.board .card { padding: 10px; margin-bottom: 10px; }
+  body.board #footer { font-size: 15px; }
+</style>
+</head>
+<body>
+
+<div id="login-view" style="display:none">
+  <h1>任务看板 · 登录</h1>
+  <form id="login-form">
+    <input type="email" id="login-email" placeholder="邮箱" autocomplete="username">
+    <input type="password" id="login-pass" placeholder="密码" autocomplete="current-password">
+    <button type="submit">登 录</button>
+  </form>
+  <div id="login-err"></div>
+  <div id="login-hint">Kindle 上无需手动登录：在电脑/手机登录后点击「Kindle链接」，用 Kindle 打开生成的链接即可。</div>
+</div>
+
+<div id="app" style="display:none">
+  <div id="toolbar">
+    <span class="title">任务看板</span>
+    <span class="tb-btns">
+      <button class="tb-btn edit-only" id="btn-kindle">Kindle链接</button>
+      <button class="tb-btn edit-only" id="btn-full">全屏</button>
+      <button class="tb-btn" id="btn-mode">看板模式</button>
+      <button class="tb-btn edit-only" id="btn-logout">退出</button>
+    </span>
+  </div>
+  <div id="add-bar">
+    <input type="text" id="add-input" placeholder="输入新任务，回车添加">
+    <button id="add-btn">添加</button>
+  </div>
+  <div id="board">
+    <div class="col">
+      <h2>待办 <span id="cnt-todo"></span></h2>
+      <div id="cards-todo"></div>
+    </div>
+    <div class="col">
+      <h2>进行中 <span id="cnt-doing"></span></h2>
+      <div id="cards-doing"></div>
+    </div>
+    <div class="col last">
+      <h2>已完成 <span id="cnt-done"></span></h2>
+      <div id="cards-done"></div>
+    </div>
+  </div>
+  <div id="footer">
+    <span id="sync-status">尚未同步</span>
+    &nbsp;|&nbsp; 当前时间 <span id="clock">--:--:--</span>
+  </div>
+</div>
+
+<script>
+/* ================= 配置（部署前填写，见 README.md） ================= */
+var CONFIG = {
+  SUPABASE_URL: 'https://YOUR_PROJECT.supabase.co',
+  SUPABASE_ANON_KEY: 'YOUR_ANON_KEY',
+  POLL_MS: 4000 /* 轮询间隔（毫秒），Kindle 性能差可调大到 8000 */
+};
+/* ================================================================== */
+
+var STATUSES = ['todo', 'doing', 'done'];
+var session = null;      /* {at: access_token, rt: refresh_token} */
+var tasks = [];
+var lastJson = '';
+var pollTimer = null;
+var boardMode = false;
+
+/* ---------- 本地存储（Kindle 上可能不可用，全部 try/catch） ---------- */
+function saveSession() {
+  try { localStorage.setItem('kb_session', JSON.stringify(session)); } catch (e) {}
+}
+function loadStoredSession() {
+  try {
+    var s = localStorage.getItem('kb_session');
+    return s ? JSON.parse(s) : null;
+  } catch (e) { return null; }
+}
+function clearStoredSession() {
+  try { localStorage.removeItem('kb_session'); } catch (e) {}
+}
+
+/* ---------- 基础网络层：只用 XHR，兼容老浏览器 ---------- */
+function xhr(method, url, headers, body, cb) {
+  var x = new XMLHttpRequest();
+  x.open(method, url, true);
+  for (var k in headers) x.setRequestHeader(k, headers[k]);
+  x.onreadystatechange = function () {
+    if (x.readyState !== 4) return;
+    var data = null;
+    try { data = x.responseText ? JSON.parse(x.responseText) : null; } catch (e) {}
+    cb(x.status, data);
+  };
+  x.send(body ? JSON.stringify(body) : null);
+}
+
+/* ---------- Supabase Auth ---------- */
+function authRequest(grant, payload, cb) {
+  xhr('POST', CONFIG.SUPABASE_URL + '/auth/v1/token?grant_type=' + grant,
+    { 'apikey': CONFIG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+    payload,
+    function (status, data) {
+      if (status === 200 && data && data.access_token) {
+        session = { at: data.access_token, rt: data.refresh_token };
+        saveSession();
+        cb(null);
+      } else {
+        var msg = (data && (data.error_description || data.msg || data.error)) || ('请求失败(' + status + ')');
+        cb(msg);
+      }
+    });
+}
+function refreshSession(cb) {
+  if (!session || !session.rt) return cb('无会话');
+  authRequest('refresh_token', { refresh_token: session.rt }, cb);
+}
+
+/* ---------- Supabase REST（401 时自动刷新令牌并重试一次） ---------- */
+function api(method, path, body, cb, retried) {
+  if (!session) return cb(401, null);
+  xhr(method, CONFIG.SUPABASE_URL + '/rest/v1/' + path,
+    {
+      'apikey': CONFIG.SUPABASE_ANON_KEY,
+      'Authorization': 'Bearer ' + session.at,
+      'Content-Type': 'application/json'
+    },
+    body,
+    function (status, data) {
+      if (status === 401 && !retried) {
+        refreshSession(function (err) {
+          if (err) { clearStoredSession(); return showLogin('登录已过期，请重新登录'); }
+          api(method, path, body, cb, true);
+        });
+      } else {
+        cb(status, data);
+      }
+    });
+}
+
+/* ---------- 数据操作：按行读写，天然避免多设备整板覆盖 ---------- */
+function loadTasks() {
+  api('GET', 'tasks?select=id,title,status&order=id.asc', null, function (status, data) {
+    if (status === 200 && data) {
+      var j = JSON.stringify(data);
+      if (j !== lastJson) { /* 数据没变就不重绘，减轻 Kindle 负担 */
+        lastJson = j;
+        tasks = data;
+        render();
+      }
+      setSync(true);
+    } else {
+      setSync(false);
+    }
+  });
+}
+function addTask(title) {
+  api('POST', 'tasks', { title: title, status: 'todo' }, function () { loadTasks(); });
+}
+function moveTask(id, dir) {
+  var i, t = null;
+  for (i = 0; i < tasks.length; i++) if (tasks[i].id === id) { t = tasks[i]; break; }
+  if (!t) return;
+  var idx = STATUSES.indexOf(t.status) + dir;
+  if (idx < 0 || idx >= STATUSES.length) return;
+  api('PATCH', 'tasks?id=eq.' + id, { status: STATUSES[idx] }, function () { loadTasks(); });
+}
+function delTask(id, title) {
+  if (!confirm('删除任务「' + title + '」？')) return;
+  api('DELETE', 'tasks?id=eq.' + id, null, function () { loadTasks(); });
+}
+
+/* ---------- 渲染 ---------- */
+function makeBtn(text, disabled, handler) {
+  var b = document.createElement('button');
+  b.textContent = text;
+  if (disabled) { b.className = 'dis'; }
+  else { b.onclick = handler; }
+  return b;
+}
+function makeCard(t) {
+  var card = document.createElement('div');
+  card.className = 'card';
+  var title = document.createElement('div');
+  title.className = 'card-title';
+  title.textContent = t.title; /* textContent 防 XSS */
+  card.appendChild(title);
+  if (!boardMode) {
+    var idx = STATUSES.indexOf(t.status);
+    var btns = document.createElement('div');
+    btns.className = 'card-btns';
+    btns.appendChild(makeBtn('◀', idx === 0, function () { moveTask(t.id, -1); }));
+    btns.appendChild(makeBtn('▶', idx === STATUSES.length - 1, function () { moveTask(t.id, 1); }));
+    btns.appendChild(makeBtn('✕', false, function () { delTask(t.id, t.title); }));
+    card.appendChild(btns);
+  }
+  return card;
+}
+function render() {
+  var counts = { todo: 0, doing: 0, done: 0 };
+  var i, s, t;
+  for (i = 0; i < tasks.length; i++) {
+    t = tasks[i];
+    if (counts[t.status] !== undefined) counts[t.status]++;
+  }
+  for (s = 0; s < STATUSES.length; s++) {
+    var st = STATUSES[s];
+    var box = document.getElementById('cards-' + st);
+    box.innerHTML = '';
+    document.getElementById('cnt-' + st).textContent = '(' + counts[st] + ')';
+    var n = 0;
+    for (i = 0; i < tasks.length; i++) {
+      if (tasks[i].status !== st) continue;
+      box.appendChild(makeCard(tasks[i]));
+      n++;
+    }
+    if (n === 0) {
+      var empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = '（空）';
+      box.appendChild(empty);
+    }
+  }
+}
+
+/* ---------- 状态栏 / 时钟 ---------- */
+function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+function nowStr() {
+  var d = new Date();
+  return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+}
+function setSync(ok) {
+  var el = document.getElementById('sync-status');
+  if (ok) {
+    el.id = 'sync-status';
+    el.textContent = '已同步 ' + nowStr();
+    el.style.color = '';
+  } else {
+    el.textContent = '同步失败，自动重试中…';
+    el.style.color = '#c00';
+  }
+}
+function tickClock() {
+  document.getElementById('clock').textContent = nowStr();
+}
+
+/* ---------- 屏幕常亮（手机/电脑有效；Kindle 需在系统设置里关闭休眠） ---------- */
+function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator && navigator.wakeLock.request) {
+      navigator.wakeLock.request('screen');
+    }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden) requestWakeLock();
+});
+
+/* ---------- 看板模式 ---------- */
+function applyMode() {
+  document.body.className = boardMode ? 'board' : '';
+  document.getElementById('btn-mode').textContent = boardMode ? '编辑模式' : '看板模式';
+  lastJson = ''; /* 强制重绘（看板模式不渲染按钮） */
+  render();
+}
+
+/* ---------- Kindle 免登录链接：把 refresh_token 放进链接 ---------- */
+function genKindleLink() {
+  if (!session || !session.rt) return;
+  var base = location.href.split('#')[0].split('?')[0];
+  var url = base + '?mode=board#rt=' + encodeURIComponent(session.rt);
+  prompt('用 Kindle 浏览器打开以下链接（链接即钥匙，请勿泄露给他人）：', url);
+}
+function getHashRt() {
+  var m = /[#&]rt=([^&]+)/.exec(location.hash || '');
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+/* ---------- 视图切换 ---------- */
+function showLogin(msg) {
+  stopPoll();
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('login-view').style.display = 'block';
+  document.getElementById('login-err').textContent = msg || '';
+}
+function startApp() {
+  document.getElementById('login-view').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  boardMode = /[?&]mode=board/.test(location.search);
+  applyMode();
+  requestWakeLock();
+  loadTasks();
+  startPoll();
+}
+function startPoll() {
+  stopPoll();
+  pollTimer = setInterval(function () {
+    loadTasks();
+    tickClock();
+  }, CONFIG.POLL_MS);
+}
+function stopPoll() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+}
+
+/* ---------- 事件绑定与入口 ---------- */
+window.onload = function () {
+  document.getElementById('login-form').onsubmit = function () {
+    var email = document.getElementById('login-email').value;
+    var pass = document.getElementById('login-pass').value;
+    document.getElementById('login-err').textContent = '登录中…';
+    authRequest('password', { email: email, password: pass }, function (err) {
+      if (err) { document.getElementById('login-err').textContent = err; }
+      else { startApp(); }
+    });
+    return false;
+  };
+  document.getElementById('add-btn').onclick = function () {
+    var input = document.getElementById('add-input');
+    var v = input.value.replace(/^\s+|\s+$/g, '');
+    if (!v) return;
+    input.value = '';
+    addTask(v);
+  };
+  document.getElementById('add-input').onkeydown = function (e) {
+    e = e || window.event;
+    if ((e.keyCode || e.which) === 13) document.getElementById('add-btn').onclick();
+  };
+  document.getElementById('btn-mode').onclick = function () {
+    boardMode = !boardMode;
+    applyMode();
+  };
+  document.getElementById('btn-kindle').onclick = genKindleLink;
+  document.getElementById('btn-logout').onclick = function () {
+    session = null;
+    clearStoredSession();
+    showLogin();
+  };
+  document.getElementById('btn-full').onclick = function () {
+    var el = document.documentElement;
+    try {
+      if (el.requestFullscreen) el.requestFullscreen();
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    } catch (e) {}
+  };
+
+  if (CONFIG.SUPABASE_URL.indexOf('YOUR_PROJECT') !== -1) {
+    showLogin('请先在 index.html 顶部填写 SUPABASE_URL 和 SUPABASE_ANON_KEY');
+    return;
+  }
+
+  /* Kindle 链接带 refresh_token：直接换会话，无需打字登录 */
+  var rt = getHashRt();
+  if (rt) {
+    session = { at: '', rt: rt };
+    refreshSession(function (err) {
+      if (err) { showLogin('链接已失效，请在电脑/手机上重新生成 Kindle 链接'); }
+      else {
+        try { if (history.replaceState) history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+        startApp();
+      }
+    });
+    return;
+  }
+
+  /* 已有会话则直接恢复 */
+  var stored = loadStoredSession();
+  if (stored && stored.rt) {
+    session = stored;
+    refreshSession(function (err) {
+      if (err) showLogin();
+      else startApp();
+    });
+  } else {
+    showLogin();
+  }
+};
+</script>
+</body>
+</html>
