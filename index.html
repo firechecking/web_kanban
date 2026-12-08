@@ -30,7 +30,7 @@
      用 absolute + JS 计算像素高度（见 layout()），兼容安卓 4.4 老 WebView：
      position:fixed 会被 transform 破坏，display:table 百分比高度老内核解析有 bug */
   #app { position: relative; width: 100%; height: 100%; overflow: hidden; }
-  #board-scroll { position: absolute; left: 0; right: 0; overflow-y: auto; }
+  #board-scroll { position: absolute; left: 0; right: 0; overflow: hidden; }
 
   /* 顶栏 */
   #toolbar {
@@ -52,15 +52,23 @@
   #add-btn { float: right; width: 22%; padding: 8px; border: 1px solid #000; background: #000; color: #fff; }
   #add-content { clear: both; width: 100%; box-sizing: border-box; padding: 8px; margin-top: 8px; border: 1px solid #999; }
 
-  /* 列标题行（在看板滚动区之外，滚动时保持不动） */
+  /* 列标题行（固定不滚动） */
   #board-head { display: table; width: 100%; table-layout: fixed; border-bottom: 2px solid #000; }
-
-  /* 三列看板：display:table，兼容老浏览器 */
-  #board { display: table; width: 100%; table-layout: fixed; }
-  .col { display: table-cell; vertical-align: top; padding: 8px; border-right: 1px solid #ccc; }
-  .col.last { border-right: none; }
-  .col h2 { font-size: 1.05em; padding: 4px 2px 6px; }
+  #board-head .hcol { display: table-cell; padding: 4px 8px; border-right: 1px solid #ccc; }
+  #board-head .hcol.last { border-right: none; }
+  #board-head h2, .inline-h { font-size: 1.05em; padding: 4px 2px 6px; }
   .inline-h { display: none; } /* 窄屏堆叠时才显示的内联列标题 */
+
+  /* 三列看板：absolute 三分宽度，每列独立滚动（老 WebView 对 table-cell 滚动支持差） */
+  #board { position: relative; height: 100%; }
+  #board .col {
+    position: absolute; top: 0; bottom: 0; width: 33.33%;
+    overflow-y: auto; padding: 8px; box-sizing: border-box;
+    border-right: 1px solid #ccc;
+  }
+  #board .col.c1 { left: 0; }
+  #board .col.c2 { left: 33.33%; }
+  #board .col.c3 { left: 66.66%; border-right: none; }
 
   .card { border: 1px solid #999; padding: 8px; margin-bottom: 8px; background: #fff; }
   .card-title { word-wrap: break-word; }
@@ -105,11 +113,15 @@
   .m-btns button { padding: 6px 16px; margin-left: 8px; border: 1px solid #000; background: #fff; color: #000; }
   .m-save { background: #000; color: #fff; }
 
-  /* 手机窄屏：列改为上下堆叠，列标题内联显示 */
+  /* 手机窄屏：列改为上下堆叠，整体一起滚动，列标题内联显示 */
   @media (max-width: 600px) {
     #board-head { display: none; }
-    #board { display: block; }
-    .col { display: block; border-right: none; border-bottom: 1px solid #ccc; }
+    #board-scroll { overflow-y: auto; }
+    #board { height: auto; }
+    #board .col {
+      position: static; width: auto; overflow: visible;
+      border-right: none; border-bottom: 1px solid #ccc;
+    }
     .inline-h { display: block; border-bottom: 2px solid #000; margin-bottom: 8px; }
   }
 
@@ -130,18 +142,20 @@
     transform: rotate(270deg) translateX(-100%);
   }
   /* 旋转后可视区域是横向的，强制三列横排（覆盖窄屏堆叠的媒体查询） */
-  #app.rot90 #board, #app.rot270 #board,
   #app.rot90 #board-head, #app.rot270 #board-head { display: table; }
-  #app.rot90 .col, #app.rot270 .col {
-    display: table-cell; border-right: 1px solid #ccc; border-bottom: none;
+  #app.rot90 #board-scroll, #app.rot270 #board-scroll { overflow: hidden; }
+  #app.rot90 #board, #app.rot270 #board { height: 100%; }
+  #app.rot90 #board .col, #app.rot270 #board .col {
+    position: absolute; top: 0; bottom: 0; width: 33.33%;
+    overflow-y: auto; border-right: 1px solid #ccc; border-bottom: none;
   }
-  #app.rot90 .col.last, #app.rot270 .col.last { border-right: none; }
+  #app.rot90 #board .col.c3, #app.rot270 #board .col.c3 { border-right: none; }
   #app.rot90 .inline-h, #app.rot270 .inline-h { display: none; }
 
   /* 看板模式（Kindle）：隐藏顶栏/标签/添加区，只留看板和底部状态栏 */
   body.board #toolbar, body.board #board-tabs, body.board #add-bar,
   body.board .card-btns { display: none; }
-  body.board .col h2 { font-size: 1.15em; }
+  body.board #board-head h2, body.board .inline-h { font-size: 1.15em; }
   body.board .card { padding: 10px; margin-bottom: 10px; }
   body.board #btn-exit-board { display: inline-block; }
 </style>
@@ -177,22 +191,22 @@
         <input type="text" id="add-content" placeholder="详细内容（可选）">
       </div>
       <div id="board-head">
-        <div class="col"><h2>待办 <span id="cnt-todo"></span></h2></div>
-        <div class="col"><h2>进行中 <span id="cnt-doing"></span></h2></div>
-        <div class="col last"><h2>已完成 <span id="cnt-done"></span></h2></div>
+        <div class="hcol"><h2>待办 <span id="cnt-todo"></span></h2></div>
+        <div class="hcol"><h2>进行中 <span id="cnt-doing"></span></h2></div>
+        <div class="hcol last"><h2>已完成 <span id="cnt-done"></span></h2></div>
       </div>
   </div>
   <div id="board-scroll">
       <div id="board">
-        <div class="col">
+        <div class="col c1">
           <h2 class="inline-h">待办 <span id="cnt2-todo"></span></h2>
           <div id="cards-todo"></div>
         </div>
-        <div class="col">
+        <div class="col c2">
           <h2 class="inline-h">进行中 <span id="cnt2-doing"></span></h2>
           <div id="cards-doing"></div>
         </div>
-        <div class="col last">
+        <div class="col c3">
           <h2 class="inline-h">已完成 <span id="cnt2-done"></span></h2>
           <div id="cards-done"></div>
         </div>
@@ -223,8 +237,10 @@
       <h3>设置</h3>
       <div class="m-label">轮询间隔（秒，0 = 关闭自动刷新，Kindle 省电可设 0 后用「刷新」按钮手动更新）</div>
       <input type="text" id="s-poll" class="m-input">
-      <div class="m-label">字体大小（px，10~30，看板模式下自动放大 1.25 倍）</div>
-      <input type="text" id="s-font" class="m-input">
+      <div class="m-label">任务字体大小（px，10~30，看板列标题和任务卡片）</div>
+      <input type="text" id="s-taskfont" class="m-input">
+      <div class="m-label">界面字体大小（px，10~30，按钮、标签、状态栏等）</div>
+      <input type="text" id="s-uifont" class="m-input">
       <div class="m-btns">
         <button id="s-save" class="m-save">保存</button>
         <button id="s-close">关闭</button>
@@ -252,7 +268,7 @@ var pollTimer = null;
 var boardMode = false;
 var ROTATIONS = ['', 'rot90', 'rot270']; /* 正常 → 顺时针90° → 逆时针90° */
 var rotIdx = 0;
-var settings = { pollSec: 4, fontSize: 16 };
+var settings = { pollSec: 4, uiFont: 16, taskFont: 16 };
 
 /* ---------- 本地存储（个别浏览器可能禁用 localStorage，全部 try/catch 兜底） ---------- */
 function lsGet(key) {
@@ -281,14 +297,20 @@ function loadSettings() {
   try {
     var o = JSON.parse(s);
     if (o.pollSec >= 0 && o.pollSec <= 300) settings.pollSec = o.pollSec;
-    if (o.fontSize >= 10 && o.fontSize <= 30) settings.fontSize = o.fontSize;
+    if (o.uiFont >= 10 && o.uiFont <= 30) settings.uiFont = o.uiFont;
+    if (o.taskFont >= 10 && o.taskFont <= 30) settings.taskFont = o.taskFont;
+    if (o.fontSize >= 10 && o.fontSize <= 30) { /* 旧版单一字体设置迁移 */
+      settings.uiFont = o.fontSize;
+      settings.taskFont = o.fontSize;
+    }
   } catch (e) {}
 }
 function saveSettings() { lsSet('kb_settings', JSON.stringify(settings)); }
 function applySettings() {
-  /* 看板模式字体放大 1.25 倍 */
-  var fs = boardMode ? Math.round(settings.fontSize * 1.25) : settings.fontSize;
-  document.body.style.fontSize = fs + 'px';
+  document.body.style.fontSize = settings.uiFont + 'px';
+  /* 任务字体单独作用于看板区域（列标题 + 卡片），卡片内部用 em 随之缩放 */
+  document.getElementById('board').style.fontSize = settings.taskFont + 'px';
+  document.getElementById('board-head').style.fontSize = settings.taskFont + 'px';
 }
 
 /* ---------- 布局：JS 显式计算任务滚动区的上下边界（老 WebView 对复杂 CSS 布局支持差） ---------- */
@@ -488,7 +510,8 @@ function saveTask() {
 /* ---------- 设置弹窗 ---------- */
 function openSettings() {
   document.getElementById('s-poll').value = settings.pollSec;
-  document.getElementById('s-font').value = settings.fontSize;
+  document.getElementById('s-taskfont').value = settings.taskFont;
+  document.getElementById('s-uifont').value = settings.uiFont;
   document.getElementById('settings-mask').style.display = 'block';
   setBoardHidden(true);
 }
@@ -498,9 +521,11 @@ function closeSettings() {
 }
 function saveSettingsUI() {
   var p = parseInt(document.getElementById('s-poll').value, 10);
-  var f = parseInt(document.getElementById('s-font').value, 10);
+  var tf = parseInt(document.getElementById('s-taskfont').value, 10);
+  var uf = parseInt(document.getElementById('s-uifont').value, 10);
   if (!isNaN(p) && p >= 0 && p <= 300) settings.pollSec = p;
-  if (!isNaN(f) && f >= 10 && f <= 30) settings.fontSize = f;
+  if (!isNaN(tf) && tf >= 10 && tf <= 30) settings.taskFont = tf;
+  if (!isNaN(uf) && uf >= 10 && uf <= 30) settings.uiFont = uf;
   saveSettings();
   applySettings();
   layout(); /* 字体大小变化会影响头部/底栏高度 */
