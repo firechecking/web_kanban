@@ -67,6 +67,25 @@
     font-size: 13px; color: #333;
   }
 
+  /* 任务详情弹窗（查看 + 编辑共用） */
+  #modal-mask {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0, 0, 0, 0.4); z-index: 10;
+  }
+  #modal {
+    background: #fff; max-width: 480px; margin: 10% auto;
+    padding: 16px; border: 2px solid #000;
+  }
+  .m-label { font-size: 13px; color: #666; margin: 10px 0 4px; }
+  #m-title { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #999; }
+  #m-content {
+    width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #999;
+    font-family: inherit; font-size: 16px;
+  }
+  .m-btns { margin-top: 14px; text-align: right; }
+  .m-btns button { padding: 6px 16px; margin-left: 8px; border: 1px solid #000; background: #fff; color: #000; }
+  #m-save { background: #000; color: #fff; }
+
   /* 手机窄屏：列改为上下堆叠 */
   @media (max-width: 600px) {
     #board { display: block; }
@@ -141,6 +160,18 @@
     <div class="col last">
       <h2>已完成 <span id="cnt-done"></span></h2>
       <div id="cards-done"></div>
+    </div>
+  </div>
+  <div id="modal-mask" style="display:none">
+    <div id="modal">
+      <div class="m-label">标题</div>
+      <input type="text" id="m-title">
+      <div class="m-label">详细内容</div>
+      <textarea id="m-content" rows="8"></textarea>
+      <div class="m-btns">
+        <button id="m-save">保存</button>
+        <button id="m-close">关闭</button>
+      </div>
     </div>
   </div>
   <div id="footer">
@@ -343,6 +374,31 @@ function delTask(id, title) {
   api('DELETE', 'tasks?id=eq.' + id, null, function () { loadTasks(); });
 }
 
+/* ---------- 任务详情弹窗：点击卡片打开；编辑模式可改标题/内容，看板模式只读 ---------- */
+var editingId = null;
+function openTask(t) {
+  editingId = t.id;
+  document.getElementById('m-title').value = t.title;
+  document.getElementById('m-content').value = t.content || '';
+  document.getElementById('m-title').readOnly = boardMode;
+  document.getElementById('m-content').readOnly = boardMode;
+  document.getElementById('m-save').style.display = boardMode ? 'none' : '';
+  document.getElementById('modal-mask').style.display = 'block';
+}
+function closeTask() {
+  editingId = null;
+  document.getElementById('modal-mask').style.display = 'none';
+}
+function saveTask() {
+  if (!editingId) return;
+  var title = document.getElementById('m-title').value.replace(/^\s+|\s+$/g, '');
+  if (!title) return;
+  var content = document.getElementById('m-content').value.replace(/^\s+|\s+$/g, '');
+  var id = editingId;
+  closeTask();
+  api('PATCH', 'tasks?id=eq.' + id, { title: title, content: content || null }, function () { loadTasks(); });
+}
+
 /* ---------- 渲染 ---------- */
 function renderTabs() {
   var box = document.getElementById('board-tabs');
@@ -372,12 +428,20 @@ function makeBtn(text, disabled, handler) {
   var b = document.createElement('button');
   b.textContent = text;
   if (disabled) { b.className = 'dis'; }
-  else { b.onclick = handler; }
+  else {
+    b.onclick = function (e) { /* 阻止冒泡，避免触发卡片的详情弹窗 */
+      e = e || window.event;
+      if (e.stopPropagation) e.stopPropagation();
+      else e.cancelBubble = true;
+      handler();
+    };
+  }
   return b;
 }
 function makeCard(t) {
   var card = document.createElement('div');
   card.className = 'card';
+  card.onclick = function () { openTask(t); }; /* 点击卡片查看/编辑详情 */
   var title = document.createElement('div');
   title.className = 'card-title';
   title.textContent = t.title; /* textContent 防 XSS */
@@ -545,6 +609,13 @@ window.onload = function () {
   document.getElementById('btn-rot').onclick = function () {
     rotIdx = (rotIdx + 1) % ROTATIONS.length;
     applyRotation();
+  };
+  document.getElementById('m-save').onclick = saveTask;
+  document.getElementById('m-close').onclick = closeTask;
+  document.getElementById('modal-mask').onclick = function (e) { /* 点遮罩空白处关闭 */
+    e = e || window.event;
+    var target = e.target || e.srcElement;
+    if (target === document.getElementById('modal-mask')) closeTask();
   };
   document.getElementById('btn-logout').onclick = function () {
     session = null;
