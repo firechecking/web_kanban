@@ -80,6 +80,9 @@
     border: 1px solid #999; padding: 4px 6px;
     margin-bottom: 4px; background: #fff;
     cursor: pointer;
+    /* 禁止长按触发文字选择/放大镜，否则手机浏览器会中断触摸序列导致拖拽失效 */
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
   }
   .card-title { display: block; white-space: normal; word-wrap: break-word; }
   .card-content {
@@ -730,6 +733,11 @@ function attachDrag(card, t) {
   };
   card.addEventListener('mousedown', start, false);
   card.addEventListener('touchstart', start, false);
+  /* 阻止长按弹出系统菜单（部分手机浏览器长按触发 contextmenu 会中断拖拽） */
+  card.addEventListener('contextmenu', function (e) {
+    if (e.preventDefault) e.preventDefault();
+    return false;
+  }, false);
 }
 function cancelDragArm() { /* 长按计时未到就滑动了：放弃拖动，让浏览器滚动 */
   if (!dragState) return;
@@ -742,7 +750,7 @@ function onDragMove(e) {
   var p = getEvtPoint(e);
   var dx = p.x - dragState.startX, dy = p.y - dragState.startY;
   if (!dragState.armed) {
-    if (dx * dx + dy * dy > 64) cancelDragArm(); /* 8px 位移 = 想滚动，不拖 */
+    if (dx * dx + dy * dy > 144) cancelDragArm(); /* 12px 位移 = 想滚动，不拖（高分屏手指抖动容忍） */
     return;
   }
   if (!dragState.moved) {
