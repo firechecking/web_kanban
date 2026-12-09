@@ -687,6 +687,18 @@ var suppressClick = false; /* 拖拽结束后抑制紧随的 click，避免误�
 var LONG_PRESS_MS = 500;
 var COL_IDS = { todo: 'cards-todo', doing: 'cards-doing', done: 'cards-done' };
 
+/* 现代浏览器（Chrome 56+/iOS 13+）把 document 上的 touchmove 默认设为 passive，
+   passive 下 preventDefault 无效，浏览器会抢去滚动并 touchcancel 掉拖拽。
+   必须显式声明 { passive: false }；老浏览器（安卓 4.4）不认识该参数，先探测再使用 */
+var touchMoveOpts = false;
+try {
+  var passiveTest = Object.defineProperty({}, 'passive', {
+    get: function () { touchMoveOpts = { passive: false }; }
+  });
+  window.addEventListener('kb_passive_test', null, passiveTest);
+  window.removeEventListener('kb_passive_test', null, passiveTest);
+} catch (e) {}
+
 function getEvtPoint(e) {
   if (e.touches && e.touches.length) return { x: e.touches[0].clientX, y: e.touches[0].clientY };
   if (e.changedTouches && e.changedTouches.length) return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
@@ -695,7 +707,7 @@ function getEvtPoint(e) {
 function addDragListeners() {
   document.addEventListener('mousemove', onDragMove, false);
   document.addEventListener('mouseup', onDragEnd, false);
-  document.addEventListener('touchmove', onDragMove, false);
+  document.addEventListener('touchmove', onDragMove, touchMoveOpts);
   document.addEventListener('touchend', onDragEnd, false);
   document.addEventListener('touchcancel', onDragCancel, false);
 }
