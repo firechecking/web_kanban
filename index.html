@@ -77,12 +77,21 @@
 
   /* 卡片：标题独占一行可换行；内容单独一行，超出省略；点卡片看完整弹窗 */
   .card {
+    position: relative;
     border: 1px solid #999; padding: 4px 6px;
     margin-bottom: 4px; background: #fff;
     cursor: pointer;
     /* 禁止长按触发文字选择/放大镜，否则手机浏览器会中断触摸序列导致拖拽失效 */
     -webkit-user-select: none; user-select: none;
     -webkit-touch-callout: none;
+  }
+  .card.has-handle { padding-left: 24px; }
+  /* 拖拽手柄：按住立即拖动（touch-action:none 让浏览器不抢手势，最可靠） */
+  .card-handle {
+    position: absolute; left: 2px; top: 2px;
+    padding: 2px 5px; color: #999; cursor: move;
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
   }
   .card-title { display: block; white-space: normal; word-wrap: break-word; }
   .card-content {
@@ -258,12 +267,14 @@
         <button id="s-save" class="m-save">保存</button>
         <button id="s-close">关闭</button>
       </div>
+      <div class="m-label" style="text-align:right">版本 <span id="s-ver"></span></div>
     </div>
   </div>
 </div>
 
 <script>
 /* ================= 配置（部署前填写，见 README.md） ================= */
+var APP_VERSION = '2026-12-09.drag3';
 var CONFIG = {
   SUPABASE_URL: 'https://safqrtcdnosoysttapke.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_uU8uzqK5O7G0HhUCJpYhsg_gndCN85S' /* 填 Publishable key（sb_publishable_...），可安全公开 */
@@ -562,6 +573,7 @@ function openSettings() {
   document.getElementById('s-poll').value = settings.pollSec;
   document.getElementById('s-taskfont').value = settings.taskFont;
   document.getElementById('s-uifont').value = settings.uiFont;
+  document.getElementById('s-ver').textContent = APP_VERSION;
   document.getElementById('settings-mask').style.display = 'block';
   setBoardHidden(true);
 }
@@ -613,8 +625,19 @@ function makeCard(t) {
   var card = document.createElement('div');
   card.className = 'card';
   card._taskId = t.id;
-  card.onclick = function () { /* 点击卡片查看/编辑详情（拖拽后的 click 被抑制） */
+  var handle = null;
+  if (!boardMode) {
+    card.className = 'card has-handle';
+    handle = document.createElement('span');
+    handle.className = 'card-handle';
+    handle.textContent = '≡';
+    card.appendChild(handle);
+  }
+  card.onclick = function (e) { /* 点击卡片查看/编辑详情（拖拽后的 click 被抑制） */
     if (suppressClick) { suppressClick = false; return; }
+    e = e || window.event;
+    var tg = e.target || e.srcElement;
+    if (handle && tg === handle) return; /* 点手柄不开弹窗 */
     openTask(t);
   };
   var title = document.createElement('span');
@@ -627,7 +650,7 @@ function makeCard(t) {
     content.textContent = t.content;
     card.appendChild(content);
   }
-  if (!boardMode) attachDrag(card, t); /* 编辑模式支持拖拽移动/排序 */
+  if (!boardMode) attachDrag(card, handle, t); /* 编辑模式支持拖拽移动/排序 */
   return card;
 }
 function render() {
@@ -718,29 +741,31 @@ function removeDragListeners() {
   document.removeEventListener('touchend', onDragEnd, false);
   document.removeEventListener('touchcancel', onDragCancel, false);
 }
-function attachDrag(card, t) {
+function attachDrag(card, handle, t) {
   var start = function (e) {
     if (dragState) return; /* 防止多指重复触发 */
     suppressClick = false;
     var p = getEvtPoint(e);
     var isTouch = e.type === 'touchstart';
+    var tg = e.target || e.srcElement;
+    var fromHandle = handle && tg === handle;
     dragState = {
       id: t.id, card: card, startX: p.x, startY: p.y,
-      armed: !isTouch, /* 鼠标立即激活；触摸需长按 */
+      armed: fromHandle || !isTouch, /* 手柄触摸/鼠标立即激活；卡片触摸需长按 */
       moved: false, timer: null,
       ghost: null, offX: 0, offY: 0,
       targetStatus: null, insertBeforeEl: null, placeholder: null
     };
-    if (isTouch) {
+    if (isTouch && fromHandle && e.preventDefault) e.preventDefault(); /* 手柄按下即接管手势，浏览器不抢 */
+    if (!dragState.armed) {
       dragState.timer = setTimeout(function () {
         if (dragState && !dragState.moved) {
           dragState.armed = true;
           dragState.card.style.opacity = '0.5'; /* 长按激活的视觉反馈 */
         }
       }, LONG_PRESS_MS);
-    } else if (e.preventDefault) {
-      e.preventDefault(); /* 防止鼠标拖动时选中文字 */
     }
+    if (!isTouch && e.preventDefault) e.preventDefault(); /* 防止鼠标拖动时选中文字 */
     addDragListeners();
   };
   card.addEventListener('mousedown', start, false);
